@@ -1147,7 +1147,7 @@ async function startGrafiflowTrial() {
     showToast(error.message || 'Não foi possível iniciar o teste grátis.', 'error');
   } finally {
     button.disabled = false;
-    button.textContent = 'Inicie seu teste grátis de 15 dias';
+    button.textContent = 'Começar teste grátis';
   }
 }
 
