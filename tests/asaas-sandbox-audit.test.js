@@ -11,6 +11,7 @@ const envValues = {
   ASAAS_WEBHOOK_AUTH_TOKEN: 'webhook-token-that-is-longer-than-32-characters',
   ASAAS_ENVIRONMENT: 'sandbox',
   GRAFIFLOW_APP_URL: 'https://metriflux.com.br',
+  VERCEL_AUTOMATION_BYPASS_SECRET: 'audit-bypass-secret-that-is-long-enough',
   VERCEL_ENV: 'preview',
   VERCEL_GIT_COMMIT_REF: 'asaas-sandbox',
 };
@@ -36,7 +37,7 @@ function sandboxWebhook(overrides = {}) {
   return {
     id: 'wh_sandbox_123',
     name: 'grafiflow',
-    url: 'https://grafiflow-git-asaas-sandbox-example.vercel.app/api/asaas/webhook?x-vercel-protection-bypass=do-not-return-this',
+    url: 'https://grafiflow-git-asaas-sandbox-vicktordarosa07-9684s-projects.vercel.app/api/asaas/webhook?x-vercel-protection-bypass=do-not-return-this',
     enabled: true,
     interrupted: true,
     authToken: envValues.ASAAS_WEBHOOK_AUTH_TOKEN,
@@ -49,6 +50,17 @@ function apiResponse(data) {
   return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 
+function auditRequest(method = 'GET', body) {
+  return new Request('https://preview.test/api/asaas/sandbox-audit', {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      'x-metriflux-audit-token': envValues.VERCEL_AUTOMATION_BYPASS_SECRET,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
 test('sandbox audit is unavailable outside the Preview branch', async () => {
   let fetchCount = 0;
   await withAuditEnvironment(async () => {
@@ -56,8 +68,24 @@ test('sandbox audit is unavailable outside the Preview branch', async () => {
     return apiResponse({ data: [] });
   }, async () => {
     process.env.VERCEL_ENV = 'production';
-    const response = await auditGet();
+    const response = await auditGet(auditRequest());
     assert.equal(response.status, 404);
+    assert.equal(fetchCount, 0);
+  });
+});
+
+test('sandbox audit actions reject requests without the automation token', async () => {
+  let fetchCount = 0;
+  await withAuditEnvironment(async () => {
+    fetchCount += 1;
+    return apiResponse({ data: [] });
+  }, async () => {
+    const response = await auditPost(new Request('https://preview.test/api/asaas/sandbox-audit', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'reactivate' }),
+    }));
+    assert.equal(response.status, 401);
     assert.equal(fetchCount, 0);
   });
 });
@@ -68,16 +96,18 @@ test('sandbox audit returns webhook status without the bypass or auth token', as
     if (options.method === 'GET') return new Response('', { status: 405 });
     throw new Error(`Unexpected request: ${String(url)}`);
   }, async () => {
-    const response = await auditGet();
+    const response = await auditGet(auditRequest());
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.webhook.interrupted, true);
     assert.equal(body.webhook.hasProtectionBypass, true);
     assert.equal(body.webhook.authTokenMatchesPreview, true);
-    assert.equal(body.webhook.host, 'grafiflow-git-asaas-sandbox-example.vercel.app');
+    assert.equal(body.webhook.host, 'grafiflow-git-asaas-sandbox-vicktordarosa07-9684s-projects.vercel.app');
     assert.equal(body.webhook.path, '/api/asaas/webhook');
     assert.equal(body.webhook.callback.reachable, true);
     assert.equal(body.webhook.callback.httpStatus, 405);
+    assert.equal(body.expectedCallback.reachable, true);
+    assert.equal(body.automationBypassAvailable, true);
     assert.doesNotMatch(JSON.stringify(body), /do-not-return-this|webhook-token-that-is-longer/);
   });
 });
@@ -97,11 +127,7 @@ test('reactivation changes only the matching grafiflow Sandbox webhook and reche
     }
     throw new Error(`Unexpected request: ${String(url)}`);
   }, async () => {
-    const request = new Request('https://preview.test/api/asaas/sandbox-audit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'reactivate' }),
-    });
+    const request = auditRequest('POST', { action: 'reactivate' });
     const response = await auditPost(request);
     const body = await response.json();
     assert.equal(response.status, 200);
@@ -110,6 +136,7 @@ test('reactivation changes only the matching grafiflow Sandbox webhook and reche
     assert.equal(calls.length, 5);
     assert.equal(calls[2].method, 'PUT');
     assert.deepEqual(calls[2].body, {
+      url: 'https://grafiflow-git-asaas-sandbox-vicktordarosa07-9684s-projects.vercel.app/api/asaas/webhook?x-vercel-protection-bypass=audit-bypass-secret-that-is-long-enough',
       authToken: envValues.ASAAS_WEBHOOK_AUTH_TOKEN,
       enabled: true,
       interrupted: false,
@@ -134,11 +161,7 @@ test('reactivation synchronizes the webhook token with Preview before resuming t
     }
     throw new Error(`Unexpected request: ${String(url)}`);
   }, async () => {
-    const request = new Request('https://preview.test/api/asaas/sandbox-audit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'reactivate' }),
-    });
+    const request = auditRequest('POST', { action: 'reactivate' });
     const response = await auditPost(request);
     const body = await response.json();
     assert.equal(response.status, 200);
@@ -152,7 +175,10 @@ test('reactivation synchronizes the webhook token with Preview before resuming t
 test('synthetic Sandbox delivery authenticates, reaches the callback, and persists without creating a checkout', async () => {
   const calls = [];
   let generatedEvent;
-  const current = sandboxWebhook({ interrupted: false });
+  const current = sandboxWebhook({
+    interrupted: false,
+    url: 'https://grafiflow-git-asaas-sandbox-vicktordarosa07-9684s-projects.vercel.app/api/asaas/webhook?x-vercel-protection-bypass=audit-bypass-secret-that-is-long-enough',
+  });
   await withAuditEnvironment(async (url, options = {}) => {
     const address = String(url);
     const path = new URL(address).pathname;
@@ -169,11 +195,7 @@ test('synthetic Sandbox delivery authenticates, reaches the callback, and persis
     }
     throw new Error(`Unexpected request: ${address}`);
   }, async () => {
-    const request = new Request('https://preview.test/api/asaas/sandbox-audit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'test_delivery' }),
-    });
+    const request = auditRequest('POST', { action: 'test_delivery' });
     const response = await auditPost(request);
     const body = await response.json();
     assert.equal(response.status, 200);

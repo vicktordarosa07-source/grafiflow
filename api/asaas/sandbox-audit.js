@@ -9,6 +9,8 @@ import {
   supabaseRequest,
 } from '../../server/asaas-billing.js';
 
+const SANDBOX_WEBHOOK_HOST = 'grafiflow-git-asaas-sandbox-vicktordarosa07-9684s-projects.vercel.app';
+
 function isSandboxPreview() {
   return String(process.env.VERCEL_ENV || '').toLowerCase() === 'preview'
     && String(process.env.VERCEL_GIT_COMMIT_REF || '').toLowerCase() === 'asaas-sandbox'
@@ -66,8 +68,12 @@ async function checkCallback(webhook, status) {
   if (!status.isExpectedPreviewEndpoint || !status.hasProtectionBypass) {
     return { reachable: false, httpStatus: null, expectedMethodResponse: false };
   }
+  return checkCallbackUrl(webhook.url);
+}
+
+async function checkCallbackUrl(url) {
   try {
-    const response = await fetch(webhook.url, {
+    const response = await fetch(url, {
       method: 'GET',
       redirect: 'manual',
       signal: AbortSignal.timeout(8000),
@@ -82,20 +88,52 @@ async function checkCallback(webhook, status) {
   }
 }
 
+function expectedSandboxWebhookUrl(webhook, config) {
+  let existingUrl;
+  let appUrl;
+  try { existingUrl = new URL(webhook?.url || ''); } catch { existingUrl = null; }
+  try { appUrl = new URL(config.appUrl); } catch { appUrl = null; }
+  const bypassSecret = String(
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+      || existingUrl?.searchParams.get('x-vercel-protection-bypass')
+      || appUrl?.searchParams.get('x-vercel-protection-bypass')
+      || '',
+  );
+  if (!bypassSecret) return null;
+  const url = new URL(`https://${SANDBOX_WEBHOOK_HOST}/api/asaas/webhook`);
+  url.searchParams.set('x-vercel-protection-bypass', bypassSecret);
+  return url.toString();
+}
+
 function requireSandboxPreview() {
   if (!isSandboxPreview()) throw new HttpError(404, 'Não encontrado.');
 }
 
-export async function GET() {
+function requireAuditAuthorization(request) {
+  const expected = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  const received = request?.headers?.get('x-metriflux-audit-token');
+  if (!expected || !tokenMatches(received, expected)) throw new HttpError(401, 'Não autorizado.');
+}
+
+export async function GET(request) {
   try {
     requireSandboxPreview();
+    requireAuditAuthorization(request);
     const config = billingConfig();
     setRequestDeadline(config);
     const webhook = await findGrafiflowWebhook(config);
     const status = webhook ? sanitizedWebhook(webhook, config) : null;
+    const expectedUrl = webhook ? expectedSandboxWebhookUrl(webhook, config) : null;
+    const expectedUrlCheck = expectedUrl ? await checkCallbackUrl(expectedUrl) : null;
     return jsonResponse({
       environment: 'sandbox',
       webhookFound: Boolean(webhook),
+      automationBypassAvailable: Boolean(process.env.VERCEL_AUTOMATION_BYPASS_SECRET),
+      expectedCallback: expectedUrlCheck ? {
+        host: SANDBOX_WEBHOOK_HOST,
+        path: '/api/asaas/webhook',
+        ...expectedUrlCheck,
+      } : null,
       webhook: status ? { ...status, callback: await checkCallback(webhook, status) } : null,
     });
   } catch (error) {
@@ -106,6 +144,7 @@ export async function GET() {
 export async function POST(request) {
   try {
     requireSandboxPreview();
+    requireAuditAuthorization(request);
     const config = billingConfig();
     setRequestDeadline(config);
     let body;
@@ -115,19 +154,24 @@ export async function POST(request) {
     const webhook = await findGrafiflowWebhook(config);
     if (!webhook?.id) throw new HttpError(404, 'Webhook grafiflow não encontrado no Sandbox.');
     const status = sanitizedWebhook(webhook, config);
-    const callback = await checkCallback(webhook, status);
-    if (!status.isExpectedPreviewEndpoint || !status.hasProtectionBypass || !callback.reachable) {
-      throw new HttpError(409, 'URL ou bypass do webhook não corresponde ao Preview Sandbox. Nenhuma alteração foi feita.');
+    const desiredUrl = expectedSandboxWebhookUrl(webhook, config);
+    if (!desiredUrl) {
+      throw new HttpError(409, 'Não há segredo de bypass disponível para acessar o Preview Sandbox. Nenhuma alteração foi feita.');
+    }
+    const desiredCallback = await checkCallbackUrl(desiredUrl);
+    if (!desiredCallback.reachable) {
+      throw new HttpError(409, 'O bypass não abriu o endpoint do Preview Sandbox. A fila não foi alterada.');
     }
     if (body.action === 'reactivate') {
-      if (status.enabled && !status.interrupted && status.authTokenMatchesPreview === true) {
-        return jsonResponse({ reactivated: false, webhook: { ...status, callback } });
+      if (status.enabled && !status.interrupted && status.authTokenMatchesPreview === true && webhook.url === desiredUrl) {
+        return jsonResponse({ reactivated: false, webhook: { ...status, callback: desiredCallback } });
       }
 
       await callAsaas(`/webhooks/${encodeURIComponent(webhook.id)}`, {
         config,
         method: 'PUT',
         body: {
+          url: desiredUrl,
           authToken: config.asaasWebhookToken,
           enabled: true,
           interrupted: false,
@@ -136,14 +180,17 @@ export async function POST(request) {
 
       const updated = await findGrafiflowWebhook(config);
       const updatedStatus = updated ? sanitizedWebhook(updated, config) : null;
+      const updatedCallback = updated ? await checkCallback(updated, updatedStatus) : null;
       return jsonResponse({
         reactivated: true,
-        webhook: updatedStatus ? { ...updatedStatus, callback: await checkCallback(updated, updatedStatus) } : null,
-        verified: Boolean(updatedStatus?.enabled && !updatedStatus.interrupted),
+        webhook: updatedStatus ? { ...updatedStatus, callback: updatedCallback } : null,
+        bypassUrlUpdated: true,
+        authTokenConfigured: true,
+        verified: Boolean(updatedStatus?.enabled && !updatedStatus.interrupted && updatedStatus.isExpectedPreviewEndpoint && updatedCallback?.reachable),
       });
     }
 
-    if (!status.enabled || status.interrupted) {
+    if (!status.enabled || status.interrupted || webhook.url !== desiredUrl) {
       throw new HttpError(409, 'Ative a fila antes do teste. Nenhuma cobrança ou checkout foi criado.');
     }
     const eventId = `metriflux-sandbox-audit-${randomUUID()}`;
