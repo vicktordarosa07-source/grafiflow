@@ -2,6 +2,7 @@ import { deriveOfflineEntitlement } from './offline-billing.js';
 import { conflictCopyId, hasMeaningfulDraft, shouldQueueLocalRecord } from './cloud-sync-policy.js';
 import { legacyOwnerFromStorage, localDatabaseNameForOwner, UNOWNED_LEGACY_OWNER_MARKER } from './local-account-storage.js';
 import { formatMoneyInputValue, nextMoneyInputValue } from './money-input.js';
+import { safeExternalHttpUrl } from './security-utils.js';
 
 const APP_VERSION = '1.5.0';
 const DB_NAME = 'nesto-local-v1';
@@ -3331,6 +3332,7 @@ function vehicleGlassCard(record, { review = false } = {}) {
   const years = glassRecordYears(record);
   const title = `${record.make} ${record.model}`;
   const details = [record.generation, record.body_style, record.trim_level].filter(Boolean).join(' · ');
+  const sourceUrl = safeExternalHttpUrl(record.source_url);
   const isWorkspace = record.record_scope === 'workspace';
   const canManage = isWorkspace && (!teamAccess.team_enabled || teamOperator?.role === 'admin' || record.created_by_operator_id === teamOperator?.id);
   const actions = review
@@ -3340,7 +3342,7 @@ function vehicleGlassCard(record, { review = false } = {}) {
   return `<article class="glass-record-card ${review ? 'is-review' : ''}">
     <div class="glass-record-main"><div class="glass-record-title"><div><strong>${escapeHtml(title)}</strong><span>${escapeHtml(years)}${details ? ` · ${escapeHtml(details)}` : ''}</span></div><span class="glass-status ${record.record_status === 'rejected' ? 'is-rejected' : record.record_status === 'pending_review' ? 'is-pending' : ''}">${escapeHtml(vehicleGlassStatusLabel(record))}</span></div>
       <div class="glass-record-specs"><span>${escapeHtml(VEHICLE_GLASS_PART_LABELS[record.glass_part] || 'Vidro')}</span><strong>${escapeHtml(formatNumber(num(record.width_mm), 2))} × ${escapeHtml(formatNumber(num(record.height_mm), 2))} mm</strong></div>
-      <small>Fonte: ${escapeHtml(record.source_label)}${record.license_name ? ` · Licença: ${escapeHtml(record.license_name)}` : ''}${record.source_url ? ` · <a href="${escapeHtml(record.source_url)}" target="_blank" rel="noopener noreferrer">consultar origem</a>` : ''}</small>${note}
+      <small>Fonte: ${escapeHtml(record.source_label)}${record.license_name ? ` · Licença: ${escapeHtml(record.license_name)}` : ''}${sourceUrl ? ` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">consultar origem</a>` : ''}</small>${note}
     </div>${actions ? `<div class="glass-record-actions">${actions}</div>` : ''}
   </article>`;
 }

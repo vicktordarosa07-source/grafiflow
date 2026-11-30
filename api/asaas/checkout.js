@@ -16,6 +16,7 @@ import {
   isPermanentFreeAccount,
   jsonResponse,
   requireWorkspaceId,
+  readRequestText,
   setRequestDeadline,
   supabaseRequest,
 } from '../../server/asaas-billing.js';
@@ -49,10 +50,11 @@ export async function POST(request) {
     config = billingConfig();
     setRequestDeadline(config);
     assertSameOrigin(request, config);
-    const length = Number(request.headers.get('content-length') || 0);
-    if (length > 8192) throw new HttpError(413, 'Requisição muito grande.');
     let body;
-    try { body = await request.json(); } catch { throw new HttpError(400, 'Dados da solicitação inválidos.'); }
+    try { body = JSON.parse(await readRequestText(request, 8192)); } catch (error) {
+      if (error instanceof HttpError && error.status === 413) throw error;
+      throw new HttpError(400, 'Dados da solicitação inválidos.');
+    }
 
     workspaceId = requireWorkspaceId(body?.workspaceId);
     const planCode = String(body?.planCode || (body?.planType === 'annual' ? 'individual_annual' : 'individual_monthly_v2'));

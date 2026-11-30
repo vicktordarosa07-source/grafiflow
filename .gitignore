@@ -6,3 +6,5 @@ supabase/.temp/
 !.env.example
 *.zip
 *.tar.gz
+.vercel
+.env*

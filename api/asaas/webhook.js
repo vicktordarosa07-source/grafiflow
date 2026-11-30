@@ -4,6 +4,7 @@ import {
   callAsaas,
   errorResponse,
   jsonResponse,
+  readRequestText,
   setRequestDeadline,
   supabaseRequest,
 } from '../../server/asaas-billing.js';
@@ -47,10 +48,13 @@ export async function POST(request) {
     const config = billingConfig();
     setRequestDeadline(config);
     if (!validWebhookToken(request, config.asaasWebhookToken)) return jsonResponse({ error: 'Não autorizado.' }, 401);
-    const length = Number(request.headers.get('content-length') || 0);
-    if (length > 1_048_576) return jsonResponse({ error: 'Requisição muito grande.' }, 413);
-    const raw = await request.text();
-    if (raw.length > 1_048_576) return jsonResponse({ error: 'Requisição muito grande.' }, 413);
+    let raw;
+    try {
+      raw = await readRequestText(request, 1_048_576);
+    } catch (error) {
+      if (error?.status === 413) return jsonResponse({ error: 'Requisição muito grande.' }, 413);
+      return jsonResponse({ error: 'JSON inválido.' }, 400);
+    }
     let payload;
     try { payload = JSON.parse(raw); } catch { return jsonResponse({ error: 'JSON inválido.' }, 400); }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return jsonResponse({ error: 'Evento inválido.' }, 400);

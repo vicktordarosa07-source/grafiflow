@@ -28,6 +28,57 @@ export function errorResponse(error) {
   return jsonResponse({ error: 'Não foi possível concluir a operação de cobrança.' }, 500);
 }
 
+export async function readRequestText(request, maximumBytes) {
+  if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) {
+    throw new TypeError('maximumBytes precisa ser um inteiro não negativo.');
+  }
+
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    const normalizedLength = declaredLength.trim();
+    if (!/^\d+$/.test(normalizedLength)) throw new HttpError(400, 'Tamanho da solicitação inválido.');
+    const length = Number(normalizedLength);
+    if (!Number.isSafeInteger(length) || length > maximumBytes) {
+      throw new HttpError(413, 'Requisição muito grande.');
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumBytes) {
+        void reader.cancel().catch(() => {});
+        throw new HttpError(413, 'Requisição muito grande.');
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, 'Não foi possível ler o conteúdo da solicitação.');
+  } finally {
+    try { reader.releaseLock(); } catch { /* reader already released */ }
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new HttpError(400, 'O conteúdo da solicitação não é UTF-8 válido.');
+  }
+}
+
 export function billingConfig() {
   if (process.env.GRAFIFLOW_BILLING_ENABLED !== 'true') {
     throw new HttpError(503, 'A cobrança do Metriflux ainda não está ativada.');
