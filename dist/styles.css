@@ -286,6 +286,8 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
 .catalog-category-groups { display: grid; gap: 17px; }
 .catalog-category-group { min-width: 0; }
 .catalog-category-title { color: var(--ink); margin: 0 0 8px; font-size: 0.78rem; font-weight: 850; }
+.team-material-library .muted-copy { max-width: none; margin: 0 0 9px; }
+.team-material-library .catalog-category-group + .catalog-category-group { padding-top: 14px; border-top: 1px solid var(--line); }
 .saved-material-actions { display: flex; align-items: start; gap: 7px; }
 .saved-material-actions .small-button { margin-top: 0; }
 .saved-material-actions .icon-button { width: 29px; height: 29px; font-size: 0.82rem; }

@@ -3301,7 +3301,7 @@ async function renderAdminWorkspace() {
   if (review) review.innerHTML = catalog.length ? catalog.map((item) => {
     const recordType = item.catalogCategory ? catalogRecordType(item.catalogCategory) : 'material';
     const itemCategory = item.catalogCategory ? CATALOG_CATEGORY_LABELS[item.catalogCategory] : 'Material base';
-    return `<article class="team-list-row"><div><strong>${escapeHtml(item.name)}</strong><small>${itemCategory} · criado por ${escapeHtml(teamOwnerLabel(item._ownerOperatorId))} · ${formatMoney(item.unitPrice ?? item.price)}</small></div><div class="team-row-actions"><button class="primary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(item.id)}" data-record-type="${recordType}" data-shared="true">Adicionar à biblioteca geral</button></div></article>`;
+    return `<article class="team-list-row"><div><strong>${escapeHtml(item.name)}</strong><small>${itemCategory} · criado por ${escapeHtml(teamOwnerLabel(item._ownerOperatorId))} · ${formatMoney(item.unitPrice ?? item.price)}</small></div><div class="team-row-actions"><button class="primary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(item.id)}" data-record-type="${recordType}" data-shared="true">Liberar para toda a equipe</button></div></article>`;
   }).join('') : '<div class="empty-state"><strong>Nenhum item privado aguardando decisão</strong><p>Novos materiais cadastrados pelos operadores aparecerão aqui.</p></div>';
 }
 
@@ -3732,15 +3732,75 @@ function editTeamMember(id) {
 }
 
 async function setCatalogVisibility(recordType, recordId, shared) {
+  let persisted = false;
   try {
+    if (!teamAccess.team_enabled || teamOperator?.role !== 'admin' || !teamOperatorSessionToken) {
+      throw new Error('Entre com o PIN ADM da equipe para alterar a biblioteca.');
+    }
+    if (!navigator.onLine) throw new Error('Conecte-se à internet para aprovar materiais da equipe.');
+    if (!cloudConfigured() || !cloudSession?.access_token || cloudSession.user?.id !== activeLocalDataOwner || localOwnerSwitching) {
+      throw new Error('A conta da equipe ainda não está pronta para sincronizar. Entre novamente e tente de novo.');
+    }
+    if (!cloudWorkspaceId) throw new Error('Não foi possível identificar a conta da equipe. Atualize a sessão e tente novamente.');
+    if (calculationHasUnsavedChanges) {
+      throw new Error('Salve ou descarte o cálculo atual antes de aprovar o material.');
+    }
+    if (cloudSessionSetupRunning) await cloudSessionSetupPromise;
+    if (cloudSessionSetupRunning) throw new Error('A sincronização da equipe ainda está sendo preparada. Tente novamente em instantes.');
+
+    const localItem = await storeGet('materials', recordId);
+    if (!localItem) throw new Error('Este item não está mais salvo neste aparelho. Atualize o catálogo e tente novamente.');
+    const resolvedRecordType = catalogRecordType(localItem.catalogCategory) || 'material';
+    if (recordType && recordType !== resolvedRecordType) {
+      throw new Error('A categoria deste item mudou. Atualize o catálogo e aprove novamente.');
+    }
+
+    // The ADM can only change visibility after the creator's queued record is safely in the workspace.
+    await waitForCloudSyncToFinish();
+    let syncError = null;
+    try {
+      await syncCloudNow();
+      await waitForCloudSyncToFinish();
+    } catch (error) {
+      syncError = error;
+    }
+    const syncedItem = await storeGet('materials', recordId);
+    const pendingMutation = await storeGet('syncQueue', `${resolvedRecordType}:${recordId}`);
+    if (!syncedItem?._cloudVersionAt || syncedItem._cloudDirty || pendingMutation) {
+      throw new Error(syncError?.message || 'Este material ainda não chegou à nuvem. Aguarde a sincronização e tente aprová-lo novamente.');
+    }
+
     await cloudFetch('/rest/v1/rpc/team_admin_set_catalog_shared', {
       method: 'POST', token: cloudSession.access_token,
-      body: { p_workspace_id: cloudWorkspaceId, p_operator_session_token: teamOperatorSessionToken, p_record_type: recordType, p_record_id: recordId, p_shared: shared },
+      body: { p_workspace_id: cloudWorkspaceId, p_operator_session_token: teamOperatorSessionToken, p_record_type: resolvedRecordType, p_record_id: recordId, p_shared: shared },
     });
-    await syncCloudNow();
+    persisted = true;
+
+    // Reflect the successful ADM decision immediately; the sync below refreshes the server version/cursor.
+    const updatedItem = { ...syncedItem, _isShared: shared, _cloudDirty: false };
+    await storePut('materials', updatedItem, { fromCloud: true });
+    if (resolvedRecordType === 'material') {
+      savedMaterials = savedMaterials.map((item) => item.id === recordId ? normalizeMaterial(updatedItem) : item);
+    } else {
+      savedCatalogItems = savedCatalogItems.map((item) => item.id === recordId ? updatedItem : item);
+    }
+    renderMaterialsWorkspace();
     await renderAdminWorkspace();
-    showToast(shared ? 'Item aprovado e incluído na biblioteca da empresa.' : 'Item voltou a ficar privado.');
-  } catch (error) { showToast(error.message || 'Não foi possível alterar a biblioteca.', 'error'); }
+    try {
+      await syncCloudNow();
+      await waitForCloudSyncToFinish();
+    } catch (error) {
+      console.warn('A decisão de visibilidade foi salva, mas a atualização dos demais aparelhos ficará para a próxima sincronização.', error);
+    }
+    showToast(shared ? 'Material aprovado e liberado para toda a equipe.' : 'Material voltou a ficar privado.');
+  } catch (error) {
+    if (persisted) {
+      console.error('A aprovação foi salva, mas a atualização local ficou pendente.', error);
+      showToast(shared ? 'Aprovação salva. O catálogo deste aparelho será atualizado na próxima sincronização.' : 'Alteração salva. O catálogo deste aparelho será atualizado na próxima sincronização.');
+      return;
+    }
+    showToast(error.message || 'Não foi possível alterar a biblioteca.', 'error');
+  }
 }
 
 function openPurchaseForm(defaultId = '') {
@@ -4052,11 +4112,15 @@ function renderSavedMaterials() {
   const container = document.getElementById('saved-materials-list');
   if (!container) return;
   const visibleMaterials = savedMaterials.filter(canSeeTeamCatalogItem);
-  if (!visibleMaterials.length) {
+  if (!teamAccess.team_enabled && !visibleMaterials.length) {
     container.innerHTML = '<div class="empty-state"><strong>Catálogo vazio</strong><p>Cadastre as mídias que você mais usa para reutilizar dimensões e preços nos cálculos.</p></div>';
     return;
   }
-  container.innerHTML = visibleMaterials.map((material) => {
+  if (teamAccess.team_enabled && !teamOperator) {
+    container.innerHTML = '<div class="empty-state"><strong>Acesse com seu PIN da equipe</strong><p>O catálogo mostra os materiais privados deste PIN e os materiais liberados para toda a equipe.</p></div>';
+    return;
+  }
+  const renderMaterialCard = (material) => {
     const measure = material.calculationMode === 'area'
       ? 'Área total'
       : material.calculationMode === 'sheet'
@@ -4066,14 +4130,37 @@ function renderSavedMaterials() {
     const charge = unit === 'chapa' ? 'R$/chapa' : `R$/${unit === 'm' ? 'metro linear' : unit}`;
     const useLabel = material.calculationMode === 'sheet' ? 'Usar chapa' : material.calculationMode === 'area' ? 'Usar material' : 'Usar bobina';
     const editable = canEditTeamRecord(material) && material._isShared !== true;
-    const visibility = teamAccess.team_enabled ? `<span class="team-type-badge">${material._isShared ? 'Biblioteca da empresa' : `Privado · ${escapeHtml(teamOwnerLabel(material._ownerOperatorId))}`}</span>` : '';
+    const visibility = teamAccess.team_enabled ? `<span class="team-type-badge">${material._isShared ? 'Biblioteca da equipe' : `Privado · ${escapeHtml(teamOwnerLabel(material._ownerOperatorId))}`}</span>` : '';
     return `
       <article class="saved-material-card">
         <div><div class="saved-material-card-title">${escapeHtml(material.name)}</div>${visibility}${material.supplier ? `<div class="saved-material-card-supplier"><span>Fornecedor</span>${escapeHtml(material.supplier)}</div>` : ''}<div class="saved-material-card-meta">${measure} · ${charge} · ${formatMoney(material.price)}${material.volumePricing?.length ? ` · ${material.volumePricing.length} faixa(s) por volume` : ''}</div></div>
-        <div class="saved-material-actions"><button class="secondary-button small-button" type="button" data-action="use-saved-material" data-id="${escapeHtml(material.id)}">${useLabel}</button><button class="secondary-button small-button" type="button" data-action="record-catalog-purchase" data-id="${escapeHtml(material.id)}">Registrar compra</button>${editable ? `<button class="icon-button" type="button" data-action="edit-saved-material" data-id="${escapeHtml(material.id)}" title="Editar">✎</button><button class="icon-button" type="button" data-action="delete-saved-material" data-id="${escapeHtml(material.id)}" title="Excluir">×</button>` : ''}${teamOperator?.role === 'admin' && teamAccess.team_enabled ? `<button class="secondary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(material.id)}" data-record-type="material" data-shared="${material._isShared ? 'false' : 'true'}">${material._isShared ? 'Tornar privado' : 'Incluir na biblioteca'}</button>` : ''}</div>
+        <div class="saved-material-actions"><button class="secondary-button small-button" type="button" data-action="use-saved-material" data-id="${escapeHtml(material.id)}">${useLabel}</button><button class="secondary-button small-button" type="button" data-action="record-catalog-purchase" data-id="${escapeHtml(material.id)}">Registrar compra</button>${editable ? `<button class="icon-button" type="button" data-action="edit-saved-material" data-id="${escapeHtml(material.id)}" title="Editar">✎</button><button class="icon-button" type="button" data-action="delete-saved-material" data-id="${escapeHtml(material.id)}" title="Excluir">×</button>` : ''}${teamOperator?.role === 'admin' && teamAccess.team_enabled ? `<button class="secondary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(material.id)}" data-record-type="material" data-shared="${material._isShared ? 'false' : 'true'}">${material._isShared ? 'Tornar privado' : 'Incluir na biblioteca da equipe'}</button>` : ''}</div>
       </article>
     `;
-  }).join('');
+  };
+  if (teamAccess.team_enabled) {
+    const sharedMaterials = visibleMaterials.filter((material) => material._isShared === true);
+    const privateMaterials = visibleMaterials.filter((material) => material._isShared !== true);
+    const privateTitle = teamOperator?.role === 'admin' ? 'Aguardando aprovação do ADM' : 'Materiais privados deste PIN';
+    const privateDescription = teamOperator?.role === 'admin'
+      ? 'Materiais base e bobinas permanecem privados até serem liberados para a equipe.'
+      : 'Somente este PIN vê estes materiais. O ADM pode aprová-los para toda a equipe.';
+    container.innerHTML = `
+      <div class="catalog-category-groups team-material-library">
+        <section class="catalog-category-group">
+          <h4 class="catalog-category-title">Biblioteca da equipe</h4>
+          <p class="muted-copy">Materiais e bobinas aprovados pelo ADM, disponíveis para todos os PINs desta conta.</p>
+          <div class="saved-materials-list">${sharedMaterials.length ? sharedMaterials.map(renderMaterialCard).join('') : '<div class="empty-state"><strong>Nenhum material aprovado ainda</strong><p>Quando o ADM liberar materiais ou bobinas, eles aparecerão aqui e no seletor de materiais dos cálculos.</p></div>'}</div>
+        </section>
+        <section class="catalog-category-group">
+          <h4 class="catalog-category-title">${privateTitle}</h4>
+          <p class="muted-copy">${privateDescription}</p>
+          <div class="saved-materials-list">${privateMaterials.length ? privateMaterials.map(renderMaterialCard).join('') : '<div class="empty-state"><strong>Nenhum material privado</strong><p>Os materiais ainda não enviados para aprovação aparecerão aqui.</p></div>'}</div>
+        </section>
+      </div>`;
+    return;
+  }
+  container.innerHTML = visibleMaterials.map(renderMaterialCard).join('');
 }
 function renderCatalogItems() {
   const container = document.getElementById('catalog-items-list');
@@ -4091,12 +4178,12 @@ function renderCatalogItems() {
       const basis = catalogPricingBasis(item);
       const charge = basis === 'fixed' ? 'valor fixo' : `por ${basis === 'unit' ? catalogPricingUnit(item, basis) : CATALOG_BASIS_LABELS[basis]}`;
       const editable = canEditTeamRecord(item) && item._isShared !== true;
-      const visibility = teamAccess.team_enabled ? `<span class="team-type-badge">${item._isShared ? 'Biblioteca da empresa' : `Privado · ${escapeHtml(teamOwnerLabel(item._ownerOperatorId))}`}</span>` : '';
+      const visibility = teamAccess.team_enabled ? `<span class="team-type-badge">${item._isShared ? 'Biblioteca da equipe' : `Privado · ${escapeHtml(teamOwnerLabel(item._ownerOperatorId))}`}</span>` : '';
       const recordType = catalogRecordType(item.catalogCategory);
       return `
         <article class="saved-material-card">
           <div><div class="saved-material-card-title">${escapeHtml(item.name)}</div>${visibility}<div class="saved-material-card-meta">${formatMoney(item.unitPrice)} · ${charge}</div>${item.notes ? `<div class="saved-material-card-supplier">${escapeHtml(item.notes)}</div>` : ''}</div>
-          <div class="saved-material-actions"><button class="secondary-button small-button" type="button" data-action="record-catalog-purchase" data-id="${escapeHtml(item.id)}">Registrar compra</button>${editable ? `<button class="icon-button" type="button" data-action="edit-catalog-item" data-id="${escapeHtml(item.id)}" title="Editar">✎</button><button class="icon-button" type="button" data-action="delete-catalog-item" data-id="${escapeHtml(item.id)}" title="Excluir">×</button>` : ''}${teamOperator?.role === 'admin' && teamAccess.team_enabled ? `<button class="secondary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(item.id)}" data-record-type="${recordType}" data-shared="${item._isShared ? 'false' : 'true'}">${item._isShared ? 'Tornar privado' : 'Incluir na biblioteca'}</button>` : ''}</div>
+          <div class="saved-material-actions"><button class="secondary-button small-button" type="button" data-action="record-catalog-purchase" data-id="${escapeHtml(item.id)}">Registrar compra</button>${editable ? `<button class="icon-button" type="button" data-action="edit-catalog-item" data-id="${escapeHtml(item.id)}" title="Editar">✎</button><button class="icon-button" type="button" data-action="delete-catalog-item" data-id="${escapeHtml(item.id)}" title="Excluir">×</button>` : ''}${teamOperator?.role === 'admin' && teamAccess.team_enabled ? `<button class="secondary-button small-button" type="button" data-action="share-team-catalog" data-id="${escapeHtml(item.id)}" data-record-type="${recordType}" data-shared="${item._isShared ? 'false' : 'true'}">${item._isShared ? 'Tornar privado' : 'Incluir na biblioteca da equipe'}</button>` : ''}</div>
         </article>
       `;
     }).join('');
