@@ -36,4 +36,4 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   createReadStream(path).pipe(response);
 });
-server.listen(previewPort, '127.0.0.1', () => console.log(`Prévia GrafiFlow: http://127.0.0.1:${previewPort}`));
+server.listen(previewPort, '127.0.0.1', () => console.log(`Prévia Metriflux: http://127.0.0.1:${previewPort}`));

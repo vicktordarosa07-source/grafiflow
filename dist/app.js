@@ -3685,23 +3685,44 @@ async function saveTeamMember(event) {
     p_operator_id: id, p_name: document.getElementById('team-member-name').value.trim(),
     p_pin: document.getElementById('team-member-pin').value, p_role: document.getElementById('team-member-role').value,
   };
+  let persisted = false;
   try {
     await cloudFetch('/rest/v1/rpc/team_admin_save_member', { method: 'POST', token: cloudSession.access_token, body });
+    persisted = true;
     document.getElementById('team-member-form').reset();
     setValue('team-member-id', '');
-    await loadTeamMembers();
+    try {
+      await loadTeamMembers();
+    } catch (error) {
+      console.error('A alteração do membro foi salva, mas a lista da equipe não atualizou.', error);
+      showToast(id ? 'PIN salvo. Atualize a equipe para carregar a lista.' : 'Membro cadastrado. Atualize a equipe para carregar a lista.', 'error');
+      return;
+    }
     showToast(id ? 'PIN redefinido.' : 'Membro cadastrado.');
-  } catch (error) { showToast(error.message || 'Não foi possível salvar o membro.', 'error'); }
+  } catch (error) {
+    showToast(persisted ? 'Alteração salva, mas a lista da equipe não atualizou. Atualize a equipe.' : error.message || 'Não foi possível salvar o membro.', 'error');
+  }
 }
 
 async function toggleTeamMember(id, active) {
+  let persisted = false;
   try {
     await cloudFetch('/rest/v1/rpc/team_admin_set_member_active', {
       method: 'POST', token: cloudSession.access_token,
       body: { p_workspace_id: cloudWorkspaceId, p_operator_session_token: teamOperatorSessionToken, p_operator_id: id, p_active: active },
     });
-    await loadTeamMembers();
-  } catch (error) { showToast(error.message || 'Não foi possível alterar este acesso.', 'error'); }
+    persisted = true;
+    try {
+      await loadTeamMembers();
+    } catch (error) {
+      console.error('O estado de acesso foi salvo, mas a lista da equipe não atualizou.', error);
+      showToast('Acesso alterado. Atualize a equipe para carregar a lista.', 'error');
+      return;
+    }
+    showToast(active ? 'Acesso reativado.' : 'Acesso suspenso.');
+  } catch (error) {
+    showToast(persisted ? 'Acesso alterado, mas a lista da equipe não atualizou. Atualize a equipe.' : error.message || 'Não foi possível alterar este acesso.', 'error');
+  }
 }
 
 async function completeTeamTask(id) {
@@ -4507,7 +4528,7 @@ function clientQuoteNeedsSave() {
 function clientQuoteCanShareFile() {
   if (!clientQuotePdfBlob || typeof File === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
   try {
-    return navigator.canShare({ files: [new File([clientQuotePdfBlob], clientQuotePdfFilename || 'metriflow-orcamento.pdf', { type: 'application/pdf' })] });
+    return navigator.canShare({ files: [new File([clientQuotePdfBlob], clientQuotePdfFilename || 'metriflux-orcamento.pdf', { type: 'application/pdf' })] });
   } catch {
     return false;
   }
@@ -4571,7 +4592,7 @@ function loadClientQuotePdfLibrary() {
 function buildClientQuotePdfFilename() {
   const source = state.quoteName.trim() || state.clientQuote?.clientName?.trim() || 'orcamento';
   const safeName = source.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'orcamento';
-  return `metriflow-orcamento-${safeName}.pdf`;
+  return `metriflux-orcamento-${safeName}.pdf`;
 }
 
 async function prepareClientQuotePdf({ announce = true } = {}) {
@@ -4667,7 +4688,7 @@ function shareClientQuotePdf() {
     return;
   }
   const file = new File([clientQuotePdfBlob], clientQuotePdfFilename, { type: 'application/pdf' });
-  navigator.share({ files: [file], title: 'Orçamento MetriFlow' }).then(() => {
+  navigator.share({ files: [file], title: 'Orçamento Metriflux' }).then(() => {
     showToast('Orçamento compartilhado.');
   }).catch((error) => {
     if (error?.name !== 'AbortError') {
@@ -5900,10 +5921,16 @@ async function deleteSavedMaterial(id) {
   const material = savedMaterials.find((item) => item.id === id);
   if (material && (!canEditTeamRecord(material) || material._isShared)) return showToast('Este material só pode ser excluído pelo criador ou pelo ADM.', 'error');
   if (!material || !window.confirm(`Excluir o material “${material.name}”?`)) return;
-  await storeDelete('materials', id);
-  savedMaterials = savedMaterials.filter((item) => item.id !== id);
-  renderSavedMaterials();
-  showToast('Material excluído.');
+  try {
+    await storeDelete('materials', id);
+    savedMaterials = savedMaterials.filter((item) => item.id !== id);
+    renderSavedMaterials();
+    renderMaterialPicker();
+    showToast('Material excluído.');
+  } catch (error) {
+    console.error('Não foi possível excluir o material salvo.', error);
+    showToast('Não foi possível excluir o material. Tente novamente.', 'error');
+  }
 }
 
 function openMapSearch() {

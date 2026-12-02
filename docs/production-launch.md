@@ -1,6 +1,6 @@
 # Estado do beta e checklist de lançamento do Metriflux
 
-Atualizado em 29/11/2026. Este documento separa o que foi verificado no site, no código e nos projetos Supabase, e o que ainda depende de Asaas ou de uma decisão externa.
+Snapshot externo registrado em 29/11/2026; os itens abaixo não confirmam a configuração atual dos provedores. Revisão local em 01/12/2026: 90 testes passaram, o build concluiu, `npm audit --omit=dev` encontrou zero vulnerabilidades e o smoke test local não registrou erros de JavaScript. Esta revisão não consultou Vercel, Supabase ou Asaas.
 
 ## Estado atual sem custo
 
@@ -19,9 +19,9 @@ Atualizado em 29/11/2026. Este documento separa o que foi verificado no site, no
 - O botão para salvar materiais do cálculo e a biblioteca de medidas de vidro estão no código publicado. A biblioteca ainda precisa receber medidas com origem e direito de uso.
 - A marca Metriflux foi padronizada no produto; identificadores técnicos `grafiflow` foram mantidos para compatibilidade com instalações e dados existentes.
 
-Este modo é adequado para testes fechados e uso interno sem custo adicional. A Vercel Hobby restringe o serviço a uso pessoal e não comercial; manter o plano gratuito significa adiar venda e divulgação comercial. Consulte [Vercel Hobby](https://vercel.com/docs/plans/hobby) e os [termos da Vercel](https://vercel.com/legal/terms).
+Os itens desta seção registram apenas o estado observado naquela data. Reconfira cada ambiente antes de usar ou alterar a cobrança.
 
-## Planos ativos no banco de produção e no Sandbox
+## Catálogos conferidos naquele snapshot
 
 | Plano | Mensal nos 3 primeiros meses | Mensal a partir do 4º | Anual à vista |
 | --- | ---: | ---: | ---: |
@@ -29,7 +29,7 @@ Este modo é adequado para testes fechados e uso interno sem custo adicional. A 
 | Equipe até 4 PINs (inclui ADM) | R$ 100,00 | R$ 130,00 | R$ 1.000,00 |
 | Equipe 5+ PINs, sem limite | R$ 150,00 | R$ 200,00 | R$ 2.000,00 |
 
-Todos os seis planos estão ativos nos dois catálogos Supabase e preveem trial de 15 dias. Nos planos mensais, o preço promocional dura três ciclos; o preço normal se aplica a partir do quarto. O checkout segue desligado em produção e ligado apenas no Preview Sandbox. A Vercel Hobby não permite uso comercial; portanto, mantenha vendas adiadas até migrar para hospedagem comercialmente permitida ou contratar um plano adequado.
+No snapshot de 29/11/2026, os seis planos estavam ativos nos dois catálogos Supabase e previam trial de 15 dias. Nos planos mensais, o preço promocional durava três ciclos; o preço normal se aplicava a partir do quarto. O checkout aparecia desligado em Production e ligado no Preview Sandbox naquela data; isso precisa ser verificado novamente antes de operar.
 
 ## Pendências para abrir cadastro externo
 
@@ -42,7 +42,6 @@ Todos os seis planos estão ativos nos dois catálogos Supabase e preveem trial 
 - [ ] **Backups e continuidade:** criar e testar uma exportação/restauração do banco e dos arquivos. O Supabase Free não oferece backup diário para download e pode pausar projetos inativos. Consulte [backups](https://supabase.com/docs/guides/platform/backups) e [limites do Free](https://supabase.com/docs/guides/platform/going-into-prod#understand-your-project).
 - [ ] **Sincronização de repositórios:** dar permissão de escrita da identidade GitHub usada no ambiente ao repositório `hprvisual-stack/grafiflow` ou configurar um token de espelhamento de escopo mínimo. Até então, os dois `main` não estão iguais.
 - [ ] **Homologação autenticada:** testar cadastro, confirmação, login em dois dispositivos, recuperação de senha, rascunho, gravação final, catálogo, sincronização offline/online, orçamento de equipe, exportação e restauração. Não use dados de clientes reais nos testes.
-- [ ] **Uso comercial da hospedagem:** antes de cobrar assinantes, migrar para hospedagem que permita uso comercial ou para um plano compatível. A Vercel Hobby não pode hospedar o SaaS vendido.
 - [ ] **Marca:** consultar disponibilidade de “Metriflux” no INPI e nomes/domínios similares antes de investir em divulgação. Consulte o [buscador do INPI](https://servicos.busca.inpi.gov.br/marcas/).
 
 ## Limites desta validação
@@ -52,14 +51,13 @@ Todos os seis planos estão ativos nos dois catálogos Supabase e preveem trial 
 - O Supabase Security Advisor também lista RPCs `SECURITY DEFINER` de outros módulos; elas não foram revogadas em massa porque várias são endpoints autenticados usados pelo app. A superfície específica de billing foi verificada separadamente e está restrita a `service_role`.
 - O Security Advisor de Production ainda aponta proteção contra senhas vazadas e opções de MFA desativadas. Também há alertas sobre RPCs autenticadas de outros módulos; isso requer uma revisão de segurança do produto antes de declarar o sistema inteiro pronto para venda.
 
-## Ações seguras para manter o beta gratuito
+## Revalidar antes de alterar a cobrança
 
-1. Mantenha `GRAFIFLOW_BILLING_ENABLED=false` em Production e confirme periodicamente `/api/config`. Isso foi verificado em 29/11/2026.
-2. Mantenha `enforcement_enabled=false` no projeto `ytlcxazmktomawdpssgl`. O valor foi verificado em 29/11/2026; não é necessário reaplicar o diagnóstico agora.
-3. Use o site para testes internos, sem cobrar nem anunciar assinatura.
-4. Não altere o plano da Vercel ou Supabase enquanto o objetivo for custo zero.
-5. Faça exportações manuais antes de testes que possam alterar dados importantes.
-6. Habilite cadastro externo somente depois de configurar e testar o envio de e-mail.
+1. Confira `/api/config` no ambiente escolhido para saber se o billing e o checkout estão habilitados naquele deployment.
+2. Confira `enforcement_enabled` no projeto Supabase usado pelo mesmo ambiente; esse sinal não deve ser inferido pela interface.
+3. Verifique que Production usa credenciais/endpoint de Production e Preview usa credenciais/endpoint Sandbox.
+4. Faça exportações manuais antes de alterações que possam afetar dados importantes.
+5. Teste confirmação e recuperação de e-mail antes de abrir novos cadastros.
 
 ## Referência para a futura configuração
 

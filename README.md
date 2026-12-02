@@ -42,9 +42,9 @@ Os dados locais do site antigo pertencem à origem antiga do navegador. Exporte 
 
 ## Cobrança e planos comerciais
 
-O Metriflux está em beta gratuito: em produção, `GRAFIFLOW_BILLING_ENABLED=false` e o checkout está desligado. Enquanto essa flag permanecer falsa, não há trial cronometrado nem cobrança pelo app; o uso não deve ser anunciado como venda ou como assinatura ativa. Para liberar sincronização gratuita a todos os workspaces durante o beta, o banco também precisa estar com `private.grafiflow_billing_settings.enforcement_enabled=false`; use o script `supabase/diagnostics/free_beta_disable_billing_enforcement.sql` no SQL Editor e confirme o resultado. Isso não desativa as políticas RLS de isolamento dos dados.
+O código contém o trial e o checkout Asaas, mas o estado ativo de cada ambiente depende das variáveis da Vercel e da configuração do respectivo banco Supabase. Não deduza que a cobrança está ligada ou desligada apenas pelo código. Antes de validar um ambiente, confira `/api/config` (`billingEnabled` e `billingCheckoutEnabled`) e a configuração `private.grafiflow_billing_settings.enforcement_enabled` no banco correspondente. Mantenha Preview/Sandbox isolados de Production e não exponha chaves privadas.
 
-Tabela comercial definida para uma etapa futura, ainda não habilitada no produto:
+Tabela comercial implementada no catálogo do produto:
 
 | Plano | Mensal: 3 primeiros meses | Mensal: depois | Anual à vista |
 | --- | ---: | ---: | ---: |
@@ -52,7 +52,7 @@ Tabela comercial definida para uma etapa futura, ainda não habilitada no produt
 | Equipe até 4 PINs (inclui ADM) | R$ 100,00/mês | R$ 130,00/mês | R$ 1.000,00 |
 | Equipe 5+ PINs, sem limite | R$ 150,00/mês | R$ 200,00/mês | R$ 2.000,00 |
 
-Os seis produtos incluem 15 dias de teste. O código do app, as APIs Asaas e as migrações versionadas agora contemplam esses preços e limites; a cobrança continua desligada até aplicar e conferir as migrações no projeto Supabase correto e homologar um checkout no Asaas Sandbox isolado. Mantenha `GRAFIFLOW_BILLING_ENABLED=false` em produção enquanto o projeto usar Vercel Hobby e enquanto a homologação comercial não estiver concluída.
+Os seis produtos incluem 15 dias de teste. Nos planos mensais, os três primeiros ciclos usam o valor promocional e o quarto em diante usa o valor normal. A existência dos planos no código ou no banco não comprova que checkout, webhook e enforcement estejam ativos em um deployment. Valide cada ambiente de forma independente e só considere um pagamento confirmado após a reconciliação autenticada do evento Asaas.
 
 Depois das migrações base, aplique nesta ordem: `20261031021444_asaas_billing.sql`, `20261031120000_grafiflow_subscriptions_entitlements.sql`, `20261102000000_move_unused_legacy_workspaces_to_trial.sql`, `20261103000000_billing_payment_links_and_login_lockout.sql` e `20261103010000_permanent_free_accounts.sql`, `20261106000000_team_operations_finance.sql`, `20261117235201_metriflux_plan_catalog_and_team_limits.sql` e, por último, `20261122150000_metriflux_current_plan_prices.sql`. A migração de entitlements cria o histórico financeiro, implementa trial único, carência, leitura do status e proteção de gravações por RLS/RPC. A migração de contas legadas **não reclassifica usuários automaticamente**: cada conta deve ser revisada com `supabase/diagnostics/legacy_trial_preflight.sql`, aprovada com evidência e só então processada por `supabase/diagnostics/legacy_trial_apply_approved.sql`. Contas com trial, pagamento ou checkout são excluídas; direitos legados concedidos manualmente ou situações ambíguas não devem ser aprovados. A migração de acesso gratuito permanente usa uma lista privada por ID de usuário; não inclua e-mails ou IDs reais no repositório.
 
@@ -64,21 +64,21 @@ set enforcement_enabled = true, updated_at = now()
 where singleton = true;
 ```
 
-A implementação suporta os seis produtos, mas as migrações novas ainda precisam ser aplicadas e verificadas no banco correto. Faça homologação em Preview isolado, com projetos Supabase e Asaas Sandbox próprios. Mantenha `GRAFIFLOW_BILLING_ENABLED=false` no beta e nunca deixe checkout Sandbox visível a clientes. A Vercel Hobby é para uso não comercial; venda requer hospedagem compatível. Alterações de variáveis de ambiente da Vercel exigem um novo deployment.
+Faça homologação em Preview isolado, com projetos Supabase e Asaas Sandbox próprios. Nunca deixe checkout Sandbox visível em Production. Alterações de variáveis de ambiente da Vercel exigem um novo deployment.
 
-Configure estas variáveis privadas no projeto Vercel somente durante a homologação futura; no beta gratuito, mantenha cobrança desligada:
+Configure as variáveis abaixo no ambiente apropriado da Vercel e nunca as inclua no cliente ou no repositório:
 
 - `GRAFIFLOW_SUPABASE_SECRET_KEY`: chave `sb_secret_...` do Supabase, somente no ambiente servidor da Vercel. O código também aceita a chave legada `GRAFIFLOW_SUPABASE_SERVICE_ROLE_KEY`.
 - `ASAAS_API_KEY`: chave da API do Asaas para o mesmo ambiente escolhido abaixo.
 - `ASAAS_WEBHOOK_AUTH_TOKEN`: token aleatório com pelo menos 32 caracteres, diferente da chave de API.
 - `ASAAS_ENVIRONMENT`: `sandbox` para homologação; use `production` somente depois dos testes.
-- `GRAFIFLOW_BILLING_ENABLED`: mantenha `false` durante o beta gratuito. O código está alinhado ao catálogo, mas o banco e o checkout ainda precisam de migração e homologação.
+- `GRAFIFLOW_BILLING_ENABLED`: habilita as rotas de cobrança naquele deployment; use `false` para manter cobrança desligada.
 - `GRAFIFLOW_APP_URL`: endereço HTTPS do Metriflux, `https://metriflux.com.br`.
 - `GRAFIFLOW_ALLOWED_ORIGINS`: opcional, origens HTTPS adicionais separadas por vírgula.
 
-No futuro, o webhook de produção deverá usar `https://metriflux.com.br/api/asaas/webhook`. Não configure nem habilite esse fluxo até a implementação suportar a tabela de planos acima e até os testes de Sandbox e a conta Asaas de produção estarem prontos.
+O endpoint de webhook é `https://metriflux.com.br/api/asaas/webhook` em Production; no Preview, use a URL do deployment/alias Preview correspondente e credenciais Sandbox.
 
-O código legado cria o plano mensal como Link de Pagamento recorrente do Asaas e o anual como pagamento único. Esse fluxo não corresponde aos seis produtos comerciais solicitados e está pausado. Após a implementação dos planos, confirme meios de pagamento e mudanças de preço com a [documentação oficial de Links de Pagamento do Asaas](https://docs.asaas.com/docs/creating-a-payment-link) e faça homologação no Sandbox antes de produção.
+O código cria o plano mensal como Link de Pagamento recorrente do Asaas e o anual como pagamento único. Confirme os meios de pagamento disponíveis para a conta com a [documentação oficial de Links de Pagamento do Asaas](https://docs.asaas.com/docs/creating-a-payment-link) e faça homologação no Sandbox antes de usar Production.
 
 A migração `20261103000000_billing_payment_links_and_login_lockout.sql` também cria o hook de tentativa de senha: bloqueia após cinco senhas inválidas, direciona a interface para recuperação e remove o bloqueio depois da troca de senha. **O hook não fica ativo só por aplicar SQL.** A disponibilidade depende do plano Supabase atual; confirme em Authentication > Hooks antes de anunciar o limite de cinco tentativas. Em plano compatível, selecione Password Verification Attempt e `pg-functions://postgres/public/grafiflow_password_verification_attempt`. A tabela de tentativas não é acessível por usuários do app. Consulte [Auth Hooks do Supabase](https://supabase.com/docs/guides/auth/auth-hooks) antes de ativar.
 

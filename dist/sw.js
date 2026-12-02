@@ -1,9 +1,9 @@
-const CACHE_NAME = 'metriflux-static-v66';
+const CACHE_NAME = 'metriflux-static-v67';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=20261122-metriflux-plan-pricing',
-  './app.js?v=20261130-security-review',
+  './app.js?v=20261201-ui-review',
   './vendor/html2pdf.bundle.min.js?v=0.14.0',
   './money-input.js',
   './offline-billing.js',
