@@ -124,6 +124,13 @@ export function billingConfig() {
       })
       .filter(Boolean),
   ]);
+  const appHostname = new URL(appUrl).hostname.toLowerCase();
+  if (appHostname === 'metriflux.com.br' || appHostname === 'www.metriflux.com.br') {
+    // Vercel serves the same official application on the apex and www domains.
+    // Keep both exact origins in the allowlist; do not allow arbitrary subdomains.
+    allowedOrigins.add('https://metriflux.com.br');
+    allowedOrigins.add('https://www.metriflux.com.br');
+  }
 
   return {
     supabaseUrl,

@@ -13,6 +13,7 @@ const keys = [
   'ASAAS_WEBHOOK_AUTH_TOKEN',
   'ASAAS_ENVIRONMENT',
   'GRAFIFLOW_APP_URL',
+  'GRAFIFLOW_ALLOWED_ORIGINS',
   'VERCEL_ENV',
   'VERCEL',
   'NODE_ENV',
@@ -55,6 +56,16 @@ test('billing endpoints accept valid sandbox configuration', () => {
     assert.equal(config.environment, 'sandbox');
     assert.equal(config.supabaseUrl, validValues.GRAFIFLOW_SUPABASE_URL);
     assert.equal(config.asaasApiUrl, 'https://api-sandbox.asaas.com/v3');
+  });
+});
+
+test('billing accepts only the exact official apex and www origins', () => {
+  withBillingEnvironment({ ...validValues, GRAFIFLOW_APP_URL: 'https://metriflux.com.br' }, () => {
+    const { allowedOrigins } = billingConfig();
+    assert.equal(allowedOrigins.has('https://metriflux.com.br'), true);
+    assert.equal(allowedOrigins.has('https://www.metriflux.com.br'), true);
+    assert.equal(allowedOrigins.has('https://preview.metriflux.com.br'), false);
+    assert.equal(allowedOrigins.has('https://evil.example'), false);
   });
 });
 
