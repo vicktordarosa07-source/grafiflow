@@ -558,7 +558,9 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
 .billing-start-trial { width: 100%; min-height: 54px; margin: 4px 0 5px; }
 .billing-trial-note { margin: 0 0 20px !important; font-size: .73rem !important; text-align: center; }
 .billing-gate-plans { margin-top: 16px; }
-.billing-open-account { display: block; margin: 16px auto 0; font-weight: 750; }
+.billing-gate-actions { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 16px; }
+.billing-open-account { display: block; margin: 0; font-weight: 750; }
+.billing-gate-signout { min-height: 42px; padding: 9px 22px; }
 .billing-locked .app-shell { filter: blur(3px) saturate(.8); pointer-events: none; user-select: none; }
 .billing-verifying .app-shell { filter: blur(2px); pointer-events: none; user-select: none; }
 .billing-locked, .billing-verifying { overflow: hidden; }
@@ -649,6 +651,8 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
   .billing-gate-card { padding: 23px 18px; border-radius: 17px; }
   .billing-plan-options { grid-template-columns: minmax(0, 1fr); }
   .billing-plan-card p { min-height: 0; }
+  .billing-gate-actions { align-items: stretch; flex-direction: column; }
+  .billing-gate-actions button { width: 100%; }
   .billing-summary-grid { grid-template-columns: minmax(0, 1fr); }
   .billing-advance-box { align-items: stretch; flex-direction: column; }
   .billing-advance-box a { text-align: center; }

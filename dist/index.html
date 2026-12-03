@@ -8,7 +8,7 @@
     <link rel="manifest" href="./manifest.webmanifest?v=20261122-metriflux-plan-pricing" />
     <link rel="icon" href="./metriflux-favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./metriflux-icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261122-metriflux-plan-pricing" />
+    <link rel="stylesheet" href="./styles.css?v=20261202-billing-gate" />
     <title>Metriflux — orçamento gráfico</title>
   </head>
   <body class="auth-pending">
@@ -430,7 +430,10 @@
         <button id="billing-start-trial-button" class="primary-button billing-start-trial" type="button">Começar teste grátis</button>
         <p id="billing-trial-note" class="billing-trial-note">O teste começa quando você clicar. Não há cobrança durante o teste; ao final, escolha um plano e conclua o checkout para continuar.</p>
         <div id="billing-gate-plans" class="billing-plan-options billing-gate-plans"></div>
-        <button id="billing-open-account-button" class="text-button billing-open-account" type="button">Abrir Minha Assinatura</button>
+        <div class="billing-gate-actions">
+          <button id="billing-open-account-button" class="text-button billing-open-account" type="button">Abrir Minha Assinatura</button>
+          <button id="billing-gate-signout" class="secondary-button billing-gate-signout" type="button" aria-label="Sair da conta do Metriflux">Sair</button>
+        </div>
       </section>
     </div>
     <div class="modal-backdrop new-calculation-modal" id="new-calculation-modal" hidden>
@@ -479,6 +482,6 @@
       </div>
     </div>
     <script src="./api/config?v=20261122-metriflux-plan-pricing"></script>
-    <script type="module" src="./app.js?v=20261201-ui-review"></script>
+    <script type="module" src="./app.js?v=20261202-billing-gate"></script>
   </body>
 </html>

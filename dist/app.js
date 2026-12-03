@@ -6085,6 +6085,7 @@ function handleClick(event) {
   const id = event.target.closest('button')?.id;
   if (id === 'billing-start-trial-button') void startGrafiflowTrial();
   if (id === 'billing-open-account-button') openBillingAccount();
+  if (id === 'billing-gate-signout') void signOutCloudAccount();
   if (id === 'new-quote-button' || id === 'quotes-new-button') requestNewCalculation();
   if (id === 'new-calculation-save') void saveAndContinueWithNewCalculation();
   if (id === 'new-calculation-discard') continueWithNewCalculation(pendingNewCalculationCustomer);
