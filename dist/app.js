@@ -878,6 +878,7 @@ function renderBillingHistory(periods = billingHistory) {
 function applyBillingEntitlement(entitlement, periods = billingHistory, { persistCache = true } = {}) {
   if (!entitlement || typeof entitlement !== 'object') return;
   billingEntitlement = entitlement;
+  updateVehicleGlassNavigation();
   billingHistory = Array.isArray(periods) ? periods : [];
   const serverNow = new Date(entitlement.server_now || Date.now()).getTime();
   billingClockAnchor = {
@@ -1417,6 +1418,7 @@ function updateTeamNavigation() {
   if (devBadge) devBadge.hidden = teamAccess.dev_account !== true;
   document.querySelectorAll('.team-nav-item').forEach((item) => { item.hidden = !enabled; });
   document.querySelectorAll('.admin-nav-item').forEach((item) => { item.hidden = !isAdmin; });
+  updateVehicleGlassNavigation();
   const gate = document.getElementById('team-access-modal');
   const locked = enabled && !teamOperator;
   if (gate && locked && cloudSession?.access_token && !gate.hidden) document.querySelector('.app-shell')?.setAttribute('aria-busy', 'true');
@@ -2743,6 +2745,7 @@ function resetRuntimeForLocalOwner() {
   accountProfile = null;
   billingEntitlement = null;
   billingHistory = [];
+  updateVehicleGlassNavigation();
   draftClearIntent = false;
   calculationHasUnsavedChanges = false;
   calculationBaseline = null;
@@ -3319,6 +3322,18 @@ function canCurateVehicleGlass() {
   return vehicleGlassCuratorAccess || teamAccess.dev_account === true || billingEntitlement?.dev_access === true;
 }
 
+function hasVehicleGlassDevAccess() {
+  return teamAccess.dev_account === true || billingEntitlement?.dev_access === true;
+}
+
+function updateVehicleGlassNavigation() {
+  const allowed = hasVehicleGlassDevAccess();
+  const item = document.querySelector('.nav-item[data-view="vehicle-glass-view"]');
+  const view = document.getElementById('vehicle-glass-view');
+  if (item) item.hidden = !allowed;
+  if (!allowed && view?.classList.contains('active')) switchView('calculator-view');
+}
+
 function vehicleGlassMatchesSearch(record, query) {
   if (!query) return true;
   if (/^\d{4}$/.test(query) && Number(query) >= Number(record.year_start) && Number(query) <= Number(record.year_end)) return true;
@@ -3380,6 +3395,14 @@ function renderVehicleGlassLibrary() {
 async function loadVehicleGlassRecords({ quiet = false } = {}) {
   const view = document.getElementById('vehicle-glass-view');
   if (!view) return;
+  if (!hasVehicleGlassDevAccess()) {
+    vehicleGlassRecords = [];
+    vehicleGlassError = '';
+    vehicleGlassHasMore = false;
+    vehicleGlassLoading = false;
+    updateVehicleGlassNavigation();
+    return;
+  }
   const requestId = ++vehicleGlassRequestId;
   const search = document.getElementById('vehicle-glass-search')?.value.trim() || '';
   if (!cloudSession?.access_token) {
@@ -3436,6 +3459,7 @@ async function loadVehicleGlassRecords({ quiet = false } = {}) {
 }
 
 async function loadMoreVehicleGlassRecords() {
+  if (!hasVehicleGlassDevAccess()) return updateVehicleGlassNavigation();
   if (!vehicleGlassHasMore || !cloudSession?.access_token || !navigator.onLine) return;
   const button = document.getElementById('vehicle-glass-load-more');
   if (button) { button.disabled = true; button.textContent = 'Carregando…'; }
@@ -3487,6 +3511,7 @@ function resetVehicleGlassForm() {
 }
 
 function editVehicleGlassRecord(id) {
+  if (!hasVehicleGlassDevAccess()) return updateVehicleGlassNavigation();
   const record = vehicleGlassRecords.find((item) => item.id === id && item.record_scope === 'workspace');
   if (!record) return;
   setValue('vehicle-glass-id', record.id);
@@ -3516,6 +3541,10 @@ function editVehicleGlassRecord(id) {
 
 async function saveVehicleGlassRecord(event) {
   event.preventDefault();
+  if (!hasVehicleGlassDevAccess()) {
+    updateVehicleGlassNavigation();
+    return showToast('A biblioteca de vidros está disponível somente para a conta DEV.', 'error');
+  }
   if (!cloudSession?.access_token) {
     openAccountModal();
     return showToast('Entre na sua conta para salvar medições da biblioteca.', 'error');
@@ -3569,6 +3598,7 @@ async function saveVehicleGlassRecord(event) {
 }
 
 async function deleteVehicleGlassRecord(id) {
+  if (!hasVehicleGlassDevAccess()) return updateVehicleGlassNavigation();
   const record = vehicleGlassRecords.find((item) => item.id === id && item.record_scope === 'workspace');
   if (!record || !window.confirm(`Excluir a medição de ${record.make} ${record.model} (${VEHICLE_GLASS_PART_LABELS[record.glass_part] || 'vidro'})?`)) return;
   try {
@@ -3585,6 +3615,7 @@ async function deleteVehicleGlassRecord(id) {
 }
 
 async function reviewVehicleGlassRecord(id, approve) {
+  if (!hasVehicleGlassDevAccess()) return updateVehicleGlassNavigation();
   const record = vehicleGlassRecords.find((item) => item.id === id && item.record_scope === 'review');
   if (!record || !canCurateVehicleGlass()) return;
   const defaultNote = approve ? 'Origem, licença e dimensão conferidas.' : '';
@@ -5160,6 +5191,10 @@ function calculateQuote() {
 let installationExpanded = true;
 
 function switchView(viewId) {
+  if (viewId === 'vehicle-glass-view' && !hasVehicleGlassDevAccess()) {
+    updateVehicleGlassNavigation();
+    return switchView('calculator-view');
+  }
   if ((viewId === 'team-view' || viewId === 'admin-view') && !teamAccess.team_enabled) return switchView('calculator-view');
   if (viewId === 'admin-view' && teamOperator?.role !== 'admin') return switchView('team-view');
   if (teamAccess.team_enabled && !teamOperator && ['team-view','admin-view','finance-view','materials-view','vehicle-glass-view','quotes-view','customers-view','calculator-view'].includes(viewId)) {
