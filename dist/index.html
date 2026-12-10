@@ -25,31 +25,31 @@
         </div>
 
         <nav class="main-nav">
-          <button class="nav-item active" data-view="calculator-view" type="button">
+          <button class="nav-item active" data-view="calculator-view" type="button" aria-label="Calculadora" title="Calculadora">
             <span class="nav-icon">⌗</span><span>Calculadora</span>
           </button>
-          <button class="nav-item" data-view="quotes-view" type="button">
+          <button class="nav-item" data-view="quotes-view" type="button" aria-label="Orçamentos" title="Orçamentos">
             <span class="nav-icon">▤</span><span>Orçamentos</span>
           </button>
-          <button class="nav-item" data-view="customers-view" type="button">
+          <button class="nav-item" data-view="customers-view" type="button" aria-label="Clientes" title="Clientes">
             <span class="nav-icon">♙</span><span>Clientes</span>
           </button>
-          <button class="nav-item" data-view="materials-view" type="button">
+          <button class="nav-item" data-view="materials-view" type="button" aria-label="Materiais" title="Materiais">
             <span class="nav-icon">◈</span><span>Materiais</span>
           </button>
-          <button class="nav-item" data-view="vehicle-glass-view" type="button" hidden>
+          <button class="nav-item" data-view="vehicle-glass-view" type="button" aria-label="Biblioteca de vidros" title="Biblioteca de vidros" hidden>
             <span class="nav-icon">▱</span><span>Biblioteca de vidros</span>
           </button>
-          <button class="nav-item team-nav-item" data-view="team-view" type="button" hidden>
+          <button class="nav-item team-nav-item" data-view="team-view" type="button" aria-label="Equipe" title="Equipe" hidden>
             <span class="nav-icon">♙</span><span>Equipe</span>
           </button>
-          <button class="nav-item admin-nav-item" data-view="admin-view" type="button" hidden>
+          <button class="nav-item admin-nav-item" data-view="admin-view" type="button" aria-label="Área de ADM" title="Área de ADM" hidden>
             <span class="nav-icon">▣</span><span>Área de ADM</span>
           </button>
-          <button class="nav-item" data-view="finance-view" type="button">
+          <button class="nav-item" data-view="finance-view" type="button" aria-label="Financeiro" title="Financeiro">
             <span class="nav-icon">R$</span><span>Financeiro</span>
           </button>
-          <button class="nav-item" data-view="help-view" type="button">
+          <button class="nav-item" data-view="help-view" type="button" aria-label="Como usar" title="Como usar">
             <span class="nav-icon">?</span><span>Como usar</span>
           </button>
         </nav>
@@ -332,7 +332,6 @@
                 <button class="text-button" id="auth-mode-toggle" type="button">Criar conta</button>
               </div>
               <p class="auth-sync-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="15" height="11" rx="2"></rect><path d="M7 20h6m-3-4v4"></path><rect x="16" y="10" width="5.5" height="10" rx="1.2"></rect></svg><span>Seus dados sincronizam entre seus dispositivos. Cada conta tem um espaço separado; dados antigos sem vínculo não são mesclados automaticamente.</span></p>
-              <nav class="auth-legal-links" aria-label="Documentos legais"><a href="/termos-de-uso/">Termos de uso</a><a href="/politica-de-privacidade/">Política de privacidade</a></nav>
             </div>
             <form id="recovery-request-form" class="account-auth-form" hidden>
               <label class="field"><span>E-mail cadastrado</span><input id="recover-email" type="email" autocomplete="email" required placeholder="voce@empresa.com" /></label>

@@ -402,8 +402,9 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
   .brand { padding-bottom: 18px; }
   .brand-logo { width: 42px; height: 42px; border-radius: 11px; }
   .brand-mark { width: 42px; height: 42px; border-radius: 11px; font-size: 1.45rem; }
-  .nav-item { min-height: 50px; border-radius: 11px; }
-  .nav-icon { font-size: 1.18rem; }
+  .nav-item { min-height: 54px; height: auto; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 3px; border-radius: 11px; }
+  .sidebar .nav-item span:last-child { display: block; max-width: 100%; font-size: 0.62rem; line-height: 1.08; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+  .nav-icon { font-size: 1.08rem; line-height: 1; }
   .topbar { min-height: 70px; padding: 12px 16px; gap: 10px; }
   .mobile-brand { display: none; }
   .page-heading { display: none; }

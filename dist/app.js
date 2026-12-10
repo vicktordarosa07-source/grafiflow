@@ -2205,7 +2205,12 @@ function updateAccountStatus(message = '') {
   if (status) {
     status.textContent = message || (signedIn && calculationHasUnsavedChanges ? 'Rascunho local — sincronização pausada até salvar ou descartar o cálculo.' : authNotice || (signedIn
       ? (cloudSyncRunning ? 'Sincronizando dados…' : !navigator.onLine ? 'Sem internet. Seus dados continuam salvos neste dispositivo.' : cloudWorkspaceName ? `Conectado a ${cloudWorkspaceName}.` : 'Conta conectada; aguardando sincronização.')
-      : authGateActive ? (configured ? 'Entre para continuar no seu espaço.' : 'A conexão com a conta não está configurada.')
+      : authGateActive ? (configured ? ({
+        login: 'Entre para continuar no seu espaço.',
+        signup: 'Preencha os dados para criar sua conta.',
+        'recovery-request': 'Informe seu e-mail para receber o link de recuperação.',
+        'recovery-complete': 'Defina uma nova senha para voltar a acessar sua conta.',
+      }[authMode] || 'Entre para continuar no seu espaço.') : 'A conexão com a conta não está configurada.')
         : configured ? 'Entre ou crie uma conta para manter seus dados sincronizados entre dispositivos.' : 'A conta em nuvem será ativada quando a conexão com o Supabase estiver configurada. O modo offline segue funcionando.'));
   }
   const signOut = document.getElementById('auth-signout');

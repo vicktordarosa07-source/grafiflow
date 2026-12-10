@@ -1,12 +1,14 @@
 # Estado do beta e checklist de lançamento do Metriflux
 
-Atualizado em 29/11/2026. Este documento separa o que foi verificado no site, no código e nos projetos Supabase, e o que ainda depende de Asaas ou de uma decisão externa.
+Atualizado em 10/12/2026. Este documento separa o que foi verificado no site, no código e nos projetos Supabase, e o que ainda depende de Asaas ou de uma decisão externa.
 
-## Estado atual sem custo
+## Estado atual
 
-- `https://metriflux.com.br` responde HTTP 200 e serve a marca Metriflux. `https://metriflux.com.br/api/config` também responde HTTP 200 e aponta para o Supabase de produção `ytlcxazmktomawdpssgl`.
-- Produção está deliberadamente sem cobrança: `billingEnabled=false` e `billingCheckoutEnabled=false`. A configuração do banco de produção tem `enforcement_enabled=false`; o beta não bloqueia usuários por assinatura.
-- O banco de produção tem seis planos ativos com os valores da tabela abaixo. Ter planos cadastrados não significa que checkout ou cobranças estejam ativos.
+- `https://metriflux.com.br` responde e serve a marca Metriflux. Em 10/12/2026, `https://www.metriflux.com.br/api/config` apontou para o Supabase de produção `ytlcxazmktomawdpssgl`.
+- Em 10/12/2026, a configuração pública de Production retornou `billingEnabled=true` e `billingCheckoutEnabled=true`. Isso habilita o fluxo de checkout no app, mas não comprova pagamento ponta a ponta. Nenhuma cobrança real foi iniciada nesta revisão.
+- O painel Supabase mostrou o banco de Production como `Healthy`, compute Nano, região `us-west-2`. Não foi necessário reativar o projeto e nenhum dado/configuração do banco foi alterado nesta revisão.
+- A Vercel mostrou o deployment Production no estado `READY`, commit `e6542c0` (`Restrict vehicle glass library to DEV accounts`), com alias `www.metriflux.com.br`.
+- O catálogo de produção contém seis planos com os valores da tabela abaixo; o catálogo é independente do estado do checkout descrito acima.
 - O deployment Preview do branch `asaas-sandbox` ficou `Ready`; `/api/config` confirma billing e checkout habilitados somente no Preview, usando `wysgdwrlnfyrqlfuahuk` (`metriflux-sandbox`).
 - O bypass de proteção da Vercel foi selecionado como `VERCEL_AUTOMATION_BYPASS_SECRET` do projeto. Como a Vercel permite esse segredo em todos os deployments do projeto, mantenha-o restrito; a URL do Asaas usa-o apenas no alias Preview do Sandbox. Não registrar o valor em documentação ou logs.
 - O webhook Sandbox `grafiflow` foi atualizado pela API do Asaas: habilitado, não interrompido, alias e caminho corretos. Antes do ajuste, o callback retornava HTTP 302 da proteção da Vercel; após o ajuste, a validação do alias retornou HTTP 405, que é a resposta esperada para GET na rota POST-only.
@@ -37,7 +39,7 @@ Todos os seis planos estão ativos nos dois catálogos Supabase e preveem trial 
 - [ ] **Limite de cinco senhas erradas:** o hook `Password Verification Attempt`, usado para aplicar exatamente esse comportamento, está disponível apenas em planos Supabase Teams e Enterprise. No Free não se deve anunciar esse limite como ativo. Fonte: [Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks).
 - [x] **Catálogo Supabase:** seis planos ativos conferidos na produção e no Sandbox; preços, trial de 15 dias e limite de quatro membros estão corretos. O plano ilimitado atende equipes com cinco ou mais membros.
 - [x] **Webhook Sandbox:** alias corrigido; webhook ativo e fila não interrompida; evento sintético aceito, persistido e processado no projeto `metriflux-sandbox`, sem checkout ou cobrança.
-- [ ] **Asaas de produção:** confirmar que existe conta de produção liberada, cadastrar chave de produção e token exclusivo do webhook diretamente nos painéis, instalar endpoint `https://metriflux.com.br/api/asaas/webhook` e testar pagamento, atraso, cancelamento, estorno e reentrega de eventos. Não reutilizar chave/token Sandbox em produção.
+- [ ] **Pagamento ponta a ponta:** a flag de checkout de Production está habilitada, mas esta revisão não inspecionou credenciais/webhook do Asaas nem criou checkout. Validar em Sandbox os estados de pagamento, atraso, cancelamento, estorno e reentrega antes de tratar o fluxo como homologado. Não reutilizar chave/token Sandbox em produção.
 - [ ] **Termos e privacidade:** completar os campos pendentes com razão social/responsável, contato, finalidade e retenção de dados, cancelamento, exclusão/exportação e condições de cobrança. Os dados legais precisam vir do proprietário e devem ser revisados antes de venda.
 - [ ] **Backups e continuidade:** criar e testar uma exportação/restauração do banco e dos arquivos. O Supabase Free não oferece backup diário para download e pode pausar projetos inativos. Consulte [backups](https://supabase.com/docs/guides/platform/backups) e [limites do Free](https://supabase.com/docs/guides/platform/going-into-prod#understand-your-project).
 - [ ] **Sincronização de repositórios:** dar permissão de escrita da identidade GitHub usada no ambiente ao repositório `hprvisual-stack/grafiflow` ou configurar um token de espelhamento de escopo mínimo. Até então, os dois `main` não estão iguais.
@@ -48,18 +50,17 @@ Todos os seis planos estão ativos nos dois catálogos Supabase e preveem trial 
 ## Limites desta validação
 
 - O checkout foi validado pelo conjunto de testes, configuração do Preview e validação de entrada; não foi criado um checkout Sandbox associado a um usuário real, nem concluído pagamento.
-- A produção segue intencionalmente desligada. Ainda não há evidência de credenciais Asaas Production, teste de pagamento real, SMTP para cadastro externo ou autorização comercial da hospedagem gratuita.
+- A configuração pública de Production informa checkout habilitado, mas não há evidência nesta revisão de pagamento ponta a ponta nem de SMTP externo para cadastro/recuperação. A flag ativa não deve ser confundida com homologação do Asaas.
 - O Supabase Security Advisor também lista RPCs `SECURITY DEFINER` de outros módulos; elas não foram revogadas em massa porque várias são endpoints autenticados usados pelo app. A superfície específica de billing foi verificada separadamente e está restrita a `service_role`.
 - O Security Advisor de Production ainda aponta proteção contra senhas vazadas e opções de MFA desativadas. Também há alertas sobre RPCs autenticadas de outros módulos; isso requer uma revisão de segurança do produto antes de declarar o sistema inteiro pronto para venda.
 
-## Ações seguras para manter o beta gratuito
+## Próximas validações
 
-1. Mantenha `GRAFIFLOW_BILLING_ENABLED=false` em Production e confirme periodicamente `/api/config`. Isso foi verificado em 29/11/2026.
-2. Mantenha `enforcement_enabled=false` no projeto `ytlcxazmktomawdpssgl`. O valor foi verificado em 29/11/2026; não é necessário reaplicar o diagnóstico agora.
-3. Use o site para testes internos, sem cobrar nem anunciar assinatura.
-4. Não altere o plano da Vercel ou Supabase enquanto o objetivo for custo zero.
-5. Faça exportações manuais antes de testes que possam alterar dados importantes.
-6. Habilite cadastro externo somente depois de configurar e testar o envio de e-mail.
+1. Corrija os campos pendentes nos Termos de Uso e na Política de Privacidade antes de cobrar usuários.
+2. Confirme e teste SMTP de confirmação e recuperação de senha com um endereço externo.
+3. Homologue os estados de checkout e webhook no Sandbox sem criar cobrança em Production.
+4. Faça exportação e restauração de dados de teste; não use dados de clientes reais durante a homologação.
+5. Complete a homologação autenticada de login, sincronização, equipe, catálogo, orçamento e PDF em desktop e celular.
 
 ## Referência para a futura configuração
 
