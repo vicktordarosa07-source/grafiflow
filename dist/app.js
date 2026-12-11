@@ -878,6 +878,7 @@ function renderBillingHistory(periods = billingHistory) {
 function applyBillingEntitlement(entitlement, periods = billingHistory, { persistCache = true } = {}) {
   if (!entitlement || typeof entitlement !== 'object') return;
   billingEntitlement = entitlement;
+  updateDevAccountBadge();
   updateVehicleGlassNavigation();
   billingHistory = Array.isArray(periods) ? periods : [];
   const serverNow = new Date(entitlement.server_now || Date.now()).getTime();
@@ -1414,8 +1415,7 @@ function closeTeamAccessModal() {
 function updateTeamNavigation() {
   const enabled = teamAccess.team_enabled === true;
   const isAdmin = enabled && teamOperator?.role === 'admin';
-  const devBadge = document.getElementById('dev-account-badge');
-  if (devBadge) devBadge.hidden = teamAccess.dev_account !== true;
+  updateDevAccountBadge();
   document.querySelectorAll('.team-nav-item').forEach((item) => { item.hidden = !enabled; });
   document.querySelectorAll('.admin-nav-item').forEach((item) => { item.hidden = !isAdmin; });
   updateVehicleGlassNavigation();
@@ -2750,6 +2750,7 @@ function resetRuntimeForLocalOwner() {
   accountProfile = null;
   billingEntitlement = null;
   billingHistory = [];
+  updateDevAccountBadge();
   updateVehicleGlassNavigation();
   draftClearIntent = false;
   calculationHasUnsavedChanges = false;
@@ -3323,12 +3324,21 @@ function vehicleGlassStatusLabel(record) {
   return 'Biblioteca da empresa';
 }
 
+function hasMetrifluxDevAccess() {
+  return String(cloudSession?.user?.email || '').trim().toLocaleLowerCase('en-US') === 'hprvisual@gmail.com';
+}
+
+function updateDevAccountBadge() {
+  const badge = document.getElementById('dev-account-badge');
+  if (badge) badge.hidden = !hasMetrifluxDevAccess();
+}
+
 function canCurateVehicleGlass() {
-  return vehicleGlassCuratorAccess || teamAccess.dev_account === true || billingEntitlement?.dev_access === true;
+  return hasVehicleGlassDevAccess() && vehicleGlassCuratorAccess;
 }
 
 function hasVehicleGlassDevAccess() {
-  return teamAccess.dev_account === true || billingEntitlement?.dev_access === true;
+  return hasMetrifluxDevAccess();
 }
 
 function updateVehicleGlassNavigation() {
