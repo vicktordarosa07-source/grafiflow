@@ -6065,6 +6065,18 @@ function registerWebMcpTools() {
 }
 
 function handleClick(event) {
+  const sidebarToggle = event.target.closest('#sidebar-toggle');
+  if (sidebarToggle) {
+    const shell = sidebarToggle.closest('.app-shell');
+    const expanded = sidebarToggle.getAttribute('aria-expanded') !== 'false';
+    const nextExpanded = !expanded;
+    shell?.classList.toggle('sidebar-collapsed', !nextExpanded);
+    const label = nextExpanded ? 'Ocultar abas de navegação' : 'Mostrar abas de navegação';
+    sidebarToggle.setAttribute('aria-expanded', String(nextExpanded));
+    sidebarToggle.setAttribute('aria-label', label);
+    sidebarToggle.title = label;
+    return;
+  }
   const closeModal = event.target.closest('[data-close-modal]');
   if (closeModal) {
     const modal = document.getElementById(closeModal.dataset.closeModal);
@@ -6488,7 +6500,7 @@ function initialize() {
     updateAccountStatus();
     setAuthAccessUI(false);
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261211-auth-flow-v1').catch(() => undefined);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261212-sidebar-toggle-scroll-v1').catch(() => undefined);
 }
 
 initialize();

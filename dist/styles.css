@@ -38,6 +38,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @media (prefers-reduced-motion: reduce) { .auth-loader { animation-duration: 2.4s; } }
 
 .app-shell { min-height: 100vh; display: flex; }
+.app-shell.sidebar-collapsed > .sidebar { display: none; }
 .sidebar { width: 246px; flex: 0 0 246px; background: var(--ink); color: #fff; padding: 26px 17px 19px; display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 30px; }
 .brand-logo-full { width: 190px; height: 128px; flex: 0 0 auto; display: block; border-radius: 12px; object-fit: contain; background: #fff; }
@@ -61,7 +62,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .file-button { cursor: pointer; }
 
 .main-content { flex: 1; min-width: 0; }
-.topbar { min-height: 89px; display: flex; align-items: center; justify-content: space-between; gap: 22px; padding: 18px clamp(22px, 4vw, 54px); border-bottom: 1px solid var(--line); background: rgba(244, 249, 252, 0.92); position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); }
+.topbar { min-height: 89px; display: flex; align-items: center; justify-content: space-between; gap: 22px; padding: 18px clamp(22px, 4vw, 54px); border-bottom: 1px solid var(--line); background: rgba(244, 249, 252, 0.92); }
 .mobile-brand { display: none; align-items: center; gap: 8px; font-weight: 800; }
 .mobile-brand .brand-logo { width: 29px; height: 29px; border-radius: 8px; }
 .mobile-brand .brand-mark { width: 29px; height: 29px; border-radius: 8px; font-size: 1rem; }
@@ -69,6 +70,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .eyebrow, .section-kicker { color: var(--muted); display: block; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; line-height: 1.2; }
 .page-heading h1 { margin: 5px 0 0; font-size: 1.58rem; letter-spacing: -0.05em; }
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.sidebar-toggle { width: 42px; height: 42px; flex: 0 0 42px; color: var(--ink); border: 1px solid var(--line); background: #fff; }
+.sidebar-toggle:hover { color: var(--accent-deep); border-color: #a9bfd0; background: #f5fafd; }
 .install-button { color: var(--accent-deep); border-color: #bfe3f4; background: #edf9fe; }
 .install-button:hover { border-color: var(--accent); background: #e1f4fc; }
 .connection-badge { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); padding: 8px 11px; border: 1px solid var(--line); border-radius: 100px; background: #fff; font-size: 0.75rem; font-weight: 700; }
