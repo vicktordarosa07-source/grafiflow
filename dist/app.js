@@ -22,6 +22,14 @@ const BILLING_PLANS = [
   { code: 'team_unlimited_monthly', label: 'Equipe ilimitada mensal', group: 'EQUIPE', cycle: 'monthly', promo: 15000, standard: 20000, seats: '5 ou mais PINs; sem limite de colaboradores' },
   { code: 'team_unlimited_annual', label: 'Equipe ilimitada anual', group: 'EQUIPE', cycle: 'annual', annual: 200000, seats: '5 ou mais PINs; sem limite de colaboradores' },
 ];
+const SOCIAL_AUTH_PROVIDERS = [
+  { id: 'google', label: 'Google', mark: '<span>G</span>', markClass: 'google' },
+  { id: 'apple', label: 'Apple', mark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 1.44c.08 1.16-.41 2.3-1.15 3.13-.79.84-2.12 1.5-3.43 1.4-.14-1.14.43-2.31 1.19-3.12.8-.84 2.2-1.46 3.39-1.41ZM20.5 17.27c-.58 1.3-.86 1.89-1.6 3.04-1.05 1.58-2.52 3.55-4.34 3.57-1.62.01-2.04-1.06-4.24-1.05-2.2.01-2.66 1.07-4.28 1.05-1.83-.02-3.23-1.81-4.28-3.39C-1.18 15.01-.9 8.79 2.26 5.75c1.22-1.18 2.82-1.87 4.52-1.89 1.78-.03 2.9 1.08 4.31 1.08 1.37 0 2.2-1.09 4.3-1.1 1.6-.02 3.28.85 4.5 2.27-3.97 2.25-3.32 7.97.61 10.16Z"/></svg>', markClass: 'apple' },
+  { id: 'azure', label: 'Microsoft', mark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f25022" d="M2 2h9v9H2z"/><path fill="#7fba00" d="M13 2h9v9h-9z"/><path fill="#00a4ef" d="M2 13h9v9H2z"/><path fill="#ffb900" d="M13 13h9v9h-9z"/></svg>', markClass: 'azure' },
+  { id: 'facebook', label: 'Facebook', mark: '<span>f</span>', markClass: 'facebook' },
+];
+let enabledSocialAuthProviders = null;
+let socialAuthProvidersRequest = null;
 const billingMoney = (cents) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(cents) / 100);
 
 function renderBillingPlans() {
@@ -234,6 +242,7 @@ let cloudPollTimer = null;
 let fullSyncRunning = false;
 let authMode = 'login';
 let authNotice = '';
+let recoveryEmailErrorMessage = '';
 let accountProfile = null;
 let postalLookupController = null;
 let postalLookupSequence = 0;
@@ -466,6 +475,77 @@ function cloudConfig() {
 function cloudConfigured() {
   const config = cloudConfig();
   return Boolean(config.url && config.key);
+}
+
+async function refreshSocialAuthProviders() {
+  const container = document.getElementById('social-auth');
+  const options = document.getElementById('social-auth-options');
+  if (!container || !options) return [];
+  if (!cloudConfigured() || !navigator.onLine) {
+    container.hidden = true;
+    return [];
+  }
+  if (socialAuthProvidersRequest) return socialAuthProvidersRequest;
+  socialAuthProvidersRequest = (async () => {
+    try {
+      const settings = await cloudFetch('/auth/v1/settings', { token: cloudConfig().key, timeoutMs: 8000 });
+      const external = settings?.external && typeof settings.external === 'object' ? settings.external : {};
+      enabledSocialAuthProviders = SOCIAL_AUTH_PROVIDERS.filter((provider) => external[provider.id] === true);
+      options.innerHTML = enabledSocialAuthProviders.map((provider) => `<button class="social-auth-button" type="button" data-social-provider="${provider.id}"><span class="social-auth-mark social-auth-mark-${provider.markClass}" aria-hidden="true">${provider.mark}</span><span>Continuar com ${provider.label}</span></button>`).join('');
+      container.hidden = enabledSocialAuthProviders.length === 0;
+      return enabledSocialAuthProviders;
+    } catch {
+      enabledSocialAuthProviders = [];
+      options.replaceChildren();
+      container.hidden = true;
+      return [];
+    } finally {
+      socialAuthProvidersRequest = null;
+    }
+  })();
+  return socialAuthProvidersRequest;
+}
+
+async function beginSocialAuth(providerId, button) {
+  const provider = SOCIAL_AUTH_PROVIDERS.find((item) => item.id === providerId);
+  if (!provider || !cloudConfigured()) {
+    authNotice = 'O login social não está disponível no momento. Tente entrar com e-mail e senha.';
+    updateAccountStatus(authNotice);
+    return;
+  }
+  const enabled = await refreshSocialAuthProviders();
+  if (!enabled.some((item) => item.id === providerId)) {
+    authNotice = `O login com ${provider.label} ainda não está habilitado nesta conta.`;
+    updateAccountStatus(authNotice);
+    return;
+  }
+  document.querySelectorAll('[data-social-provider]').forEach((item) => { item.disabled = true; });
+  if (button) button.setAttribute('aria-busy', 'true');
+  authNotice = `Abrindo o login seguro com ${provider.label}…`;
+  updateAccountStatus(authNotice);
+  const config = cloudConfig();
+  const authorizeUrl = new URL('/auth/v1/authorize', `${config.url}/`);
+  authorizeUrl.searchParams.set('provider', providerId);
+  authorizeUrl.searchParams.set('redirect_to', `${window.location.origin}/`);
+  window.location.assign(authorizeUrl.toString());
+}
+
+function setRecoveryEmailError(message = '') {
+  recoveryEmailErrorMessage = message;
+  const input = document.getElementById('recover-email');
+  const error = document.getElementById('recover-email-error');
+  if (input) input.setAttribute('aria-invalid', message ? 'true' : 'false');
+  if (error) {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+}
+
+function focusAuthControl(id) {
+  requestAnimationFrame(() => {
+    const control = document.getElementById(id);
+    if (control && !control.closest('[hidden]')) control.focus();
+  });
 }
 
 function readCloudSession() {
@@ -2341,6 +2421,7 @@ function openAccountModal() {
   updateAccountStatus();
   const modal = document.getElementById('account-modal');
   if (modal) modal.hidden = false;
+  if (!cloudSession?.user) void refreshSocialAuthProviders();
   if (document.body.classList.contains('billing-locked')) {
     const gate = document.getElementById('billing-gate');
     if (gate) gate.hidden = true;
@@ -2450,27 +2531,62 @@ async function submitCloudAuth(event) {
     if (submit) submit.disabled = !cloudConfigured() || Boolean(cloudSession);
     renderAuthMode();
     updateAccountStatus();
+    if (authMode === 'recovery-request') focusAuthControl('recover-email');
   }
 }
 
 async function submitPasswordRecoveryRequest(event) {
   event.preventDefault();
-  if (!cloudConfigured()) return showToast('A conexão com o Supabase ainda não foi configurada.', 'error');
-  const email = profileValue('recover-email').toLowerCase();
+  const emailField = document.getElementById('recover-email');
+  const email = String(emailField?.value || '').trim().toLowerCase();
+  if (emailField) emailField.value = email;
+  if (!email) {
+    const message = 'Digite o e-mail cadastrado para receber o link de recuperação.';
+    setRecoveryEmailError(message);
+    authNotice = message;
+    updateAccountStatus(message);
+    focusAuthControl('recover-email');
+    return;
+  }
+  if (emailField?.validity.typeMismatch) {
+    const message = 'Digite um endereço de e-mail válido.';
+    setRecoveryEmailError(message);
+    authNotice = message;
+    updateAccountStatus(message);
+    focusAuthControl('recover-email');
+    return;
+  }
+  setRecoveryEmailError('');
+  if (!cloudConfigured()) {
+    const message = 'A conexão com o serviço de recuperação não está configurada.';
+    setRecoveryEmailError(message);
+    authNotice = message;
+    updateAccountStatus(message);
+    return;
+  }
   const button = document.getElementById('recover-submit');
   if (button) button.disabled = true;
+  authNotice = 'Enviando o link de recuperação…';
+  updateAccountStatus(authNotice);
   try {
     await cloudFetch('/auth/v1/recover', { method: 'POST', token: cloudConfig().key, body: { email } });
     authMode = 'login';
     authNotice = 'Se houver uma conta para esse e-mail, enviaremos uma mensagem com o botão seguro para redefinir a senha.';
     setValue('auth-email', email);
     document.getElementById('recovery-request-form')?.reset();
+    setRecoveryEmailError('');
   } catch (error) {
-    showToast(error.message || 'Não foi possível solicitar a recuperação.', 'error');
+    const message = /failed to fetch|networkerror|load failed/i.test(String(error.message || ''))
+      ? 'Sem conexão com o serviço. Verifique a internet e tente novamente.'
+      : 'Não foi possível enviar o link agora. Confira o endereço e tente novamente.';
+    setRecoveryEmailError(message);
+    authNotice = message;
+    updateAccountStatus(message);
   } finally {
     if (button) button.disabled = false;
     renderAuthMode();
     updateAccountStatus();
+    if (authMode === 'login' && authNotice.startsWith('Se houver')) focusAuthControl('auth-email');
   }
 }
 
@@ -2599,10 +2715,17 @@ async function handleAuthCallback() {
   const accessToken = params.get('access_token') || '';
   const errorDescription = params.get('error_description') || params.get('error') || queryParams.get('error_description') || queryParams.get('error') || '';
   if (!type && !accessToken && !errorDescription) return false;
-  window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+  const callbackUrl = new URL(window.location.href);
+  callbackUrl.hash = '';
+  if (errorDescription) ['error', 'error_code', 'error_description'].forEach((key) => callbackUrl.searchParams.delete(key));
+  window.history.replaceState({}, document.title, `${callbackUrl.pathname}${callbackUrl.search}`);
   if (errorDescription) {
     authMode = 'login';
-    authNotice = errorDescription;
+    authNotice = /unsupported provider|provider is not enabled/i.test(errorDescription)
+      ? 'Esse login social ainda não está habilitado. Entre com e-mail e senha ou escolha outro método.'
+      : /redirect_to|redirect url|redirect_uri/i.test(errorDescription)
+        ? 'O retorno do login não está autorizado. A configuração de autenticação precisa incluir este domínio.'
+        : errorDescription;
     renderAuthMode();
     updateAccountStatus();
     setAuthAccessUI(false);
@@ -5953,6 +6076,11 @@ function handleClick(event) {
     event.target.hidden = true;
     return;
   }
+  const socialButton = event.target.closest('[data-social-provider]');
+  if (socialButton) {
+    void beginSocialAuth(socialButton.dataset.socialProvider, socialButton);
+    return;
+  }
   const billingPlan = event.target.closest('[data-billing-plan]');
   if (billingPlan) {
     void startAsaasCheckout(billingPlan.dataset.billingPlan, billingPlan);
@@ -6073,16 +6201,19 @@ function handleClick(event) {
   }
   if (id === 'auth-forgot-button') {
     authMode = 'recovery-request';
-    authNotice = 'Informe seu e-mail e enviaremos um link para criar uma nova senha.';
+    authNotice = '';
     setValue('recover-email', document.getElementById('auth-email')?.value || '');
+    setRecoveryEmailError('');
     renderAuthMode();
     updateAccountStatus();
+    focusAuthControl('recover-email');
   }
   if (id === 'auth-back-to-login' || id === 'recovery-back-to-login') {
     authMode = 'login';
     authNotice = '';
     renderAuthMode();
     updateAccountStatus();
+    focusAuthControl('auth-email');
   }
   if (id === 'auth-signout') signOutCloudAccount();
   if (id === 'auth-sync-now' || id === 'manual-sync-button') synchronizeAllData();
@@ -6124,6 +6255,15 @@ function handlePasswordVisibilityClick(event) {
 function handleInput(event) {
   const element = event.target;
   if (!(element.matches('input, select, textarea'))) return;
+  if (element.id === 'recover-email' && event.type === 'input') {
+    const previousError = recoveryEmailErrorMessage;
+    setRecoveryEmailError('');
+    if (previousError && authNotice === previousError) {
+      authNotice = '';
+      updateAccountStatus();
+    }
+    return;
+  }
   if (element.id === 'finance-month') {
     if (event.type === 'input' || event.type === 'change') renderFinanceWorkspace();
     return;
@@ -6232,6 +6372,7 @@ function clearPresetTextOnFocus(event) {
 
 function initialize() {
   renderBillingPlans();
+  void refreshSocialAuthProviders();
   initializeCrossTabSync();
   document.addEventListener('click', handleClick);
   document.addEventListener('click', handlePasswordVisibilityClick);
@@ -6347,7 +6488,7 @@ function initialize() {
     updateAccountStatus();
     setAuthAccessUI(false);
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261122-metriflux-brand').catch(() => undefined);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261211-auth-flow-v1').catch(() => undefined);
 }
 
 initialize();

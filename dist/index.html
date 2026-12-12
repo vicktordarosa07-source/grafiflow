@@ -8,7 +8,7 @@
     <link rel="manifest" href="./manifest.webmanifest?v=20261122-metriflux-plan-pricing" />
     <link rel="icon" href="./metriflux-favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="./metriflux-icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261211-hidden-navigation-fix-v3" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-auth-flow-v1" />
     <title>Metriflux — orçamento gráfico</title>
   </head>
   <body class="auth-pending">
@@ -327,14 +327,18 @@
                 <label class="field" id="auth-password-confirm-field" hidden><span>Confirme sua senha</span><div class="auth-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="m9 15 2 2 4-4"></path></svg><input id="auth-password-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="Digite a senha novamente" /><button class="password-visibility-toggle" type="button" data-password-target="auth-password-confirm" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></div></label>
                 <button class="primary-button account-submit" id="auth-submit" type="submit">Entrar no Metriflux</button>
               </form>
+              <section class="social-auth" id="social-auth" aria-label="Entrar com uma conta social" hidden>
+                <div class="social-auth-divider"><span>ou continue com</span></div>
+                <div class="social-auth-options" id="social-auth-options"></div>
+              </section>
               <div class="account-modal-actions" id="account-modal-actions">
                 <button class="text-button" id="auth-forgot-button" type="button">Esqueci minha senha</button>
                 <button class="text-button" id="auth-mode-toggle" type="button">Criar conta</button>
               </div>
               <p class="auth-sync-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="15" height="11" rx="2"></rect><path d="M7 20h6m-3-4v4"></path><rect x="16" y="10" width="5.5" height="10" rx="1.2"></rect></svg><span>Seus dados sincronizam entre seus dispositivos. Cada conta tem um espaço separado; dados antigos sem vínculo não são mesclados automaticamente.</span></p>
             </div>
-            <form id="recovery-request-form" class="account-auth-form" hidden>
-              <label class="field"><span>E-mail cadastrado</span><input id="recover-email" type="email" autocomplete="email" required placeholder="voce@empresa.com" /></label>
+            <form id="recovery-request-form" class="account-auth-form" novalidate hidden>
+              <label class="field"><span>E-mail cadastrado</span><input id="recover-email" type="email" autocomplete="email" required aria-describedby="recover-email-error" aria-invalid="false" placeholder="voce@empresa.com" /><small class="auth-field-error" id="recover-email-error" role="alert" hidden></small></label>
               <button class="primary-button account-submit" id="recover-submit" type="submit">Enviar link de recuperação</button>
               <button class="text-button" id="auth-back-to-login" type="button">Voltar para entrar</button>
             </form>
@@ -412,7 +416,8 @@
           <div class="account-modal-actions"><button class="secondary-button" id="auth-sync-now" type="button">Sincronizar agora</button><button class="secondary-button" id="auth-signout" type="button">Sair da conta</button></div>
             </section>
             <div class="account-modal-actions account-close-actions"><button class="secondary-button" id="cancel-account-modal" type="button">Fechar</button></div>
-            <nav class="auth-legal-links" aria-label="Documentos legais"><a href="/termos-de-uso/">Termos de uso</a><a href="/politica-de-privacidade/">Política de privacidade</a></nav>
+            <nav class="auth-legal-links" aria-label="Documentos legais"><a href="/termos-de-uso/" target="_blank" rel="noopener noreferrer">Termos de uso</a><a href="/politica-de-privacidade/" target="_blank" rel="noopener noreferrer">Política de privacidade</a></nav>
+            <p class="auth-legal-note">Os documentos abrem em outra aba para preservar o formulário.</p>
             <p class="account-offline-note">O Metriflux funciona offline. A sincronização acontece quando houver internet; seus dados locais e o backup continuam disponíveis.</p>
           </div>
         </section>
@@ -481,6 +486,6 @@
       </div>
     </div>
     <script src="./api/config?v=20261122-metriflux-plan-pricing"></script>
-    <script type="module" src="./app.js?v=20261211-dev-email-gate"></script>
+    <script type="module" src="./app.js?v=20261211-auth-flow-v1"></script>
   </body>
 </html>
