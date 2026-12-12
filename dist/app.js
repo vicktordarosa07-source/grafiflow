@@ -6500,7 +6500,7 @@ function initialize() {
     updateAccountStatus();
     setAuthAccessUI(false);
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261212-sidebar-toggle-scroll-v1').catch(() => undefined);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261212-sidebar-toggle-position-v1').catch(() => undefined);
 }
 
 initialize();

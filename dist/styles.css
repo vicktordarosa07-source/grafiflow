@@ -70,7 +70,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .eyebrow, .section-kicker { color: var(--muted); display: block; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; line-height: 1.2; }
 .page-heading h1 { margin: 5px 0 0; font-size: 1.58rem; letter-spacing: -0.05em; }
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-.sidebar-toggle { width: 42px; height: 42px; flex: 0 0 42px; color: var(--ink); border: 1px solid var(--line); background: #fff; }
+.sidebar-toggle { width: 42px; height: 42px; flex: 0 0 42px; margin-left: calc(-1 * clamp(10px, 2.5vw, 40px)); color: var(--ink); border: 1px solid var(--line); background: #fff; }
 .sidebar-toggle:hover { color: var(--accent-deep); border-color: #a9bfd0; background: #f5fafd; }
 .install-button { color: var(--accent-deep); border-color: #bfe3f4; background: #edf9fe; }
 .install-button:hover { border-color: var(--accent); background: #e1f4fc; }
@@ -401,7 +401,9 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
   .sidebar .nav-item span:last-child { display: block; max-width: 100%; font-size: 0.68rem; line-height: 1.12; text-align: center; white-space: normal; overflow-wrap: anywhere; }
   .nav-icon { font-size: 1.08rem; line-height: 1; }
   .offline-note { justify-content: center; padding: 11px 0; }
-  .topbar { padding-inline: 22px; }
+  .topbar { flex-wrap: wrap; padding-inline: 22px; }
+  .sidebar-toggle { margin-left: -10px; }
+  .topbar-actions { flex: 1 0 100%; width: 100%; justify-content: flex-start; }
   .topbar-actions .connection-badge { display: none; }
   .materials-layout { grid-template-columns: minmax(0, 1fr); }
   .saved-material-card { grid-template-columns: minmax(0, 1fr); }
@@ -420,6 +422,7 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
   .brand-mark { width: 42px; height: 42px; border-radius: 11px; font-size: 1.45rem; }
   .nav-item { min-height: 54px; border-radius: 11px; }
   .topbar { min-height: 70px; padding: 12px 16px; gap: 10px; }
+  .sidebar-toggle { margin-left: -6px; }
   .mobile-brand { display: none; }
   .page-heading { display: none; }
   .topbar-actions { margin-left: auto; gap: 6px; }
