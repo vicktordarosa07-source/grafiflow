@@ -48,6 +48,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .brand-caption { color: #a4cddc; font-size: 0.7rem; margin-top: 2px; }
 .main-nav { display: grid; gap: 6px; }
 .nav-item { min-height: 45px; border: 0; border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 13px; color: #a4cddc; background: transparent; text-align: left; font-size: 0.92rem; font-weight: 650; transition: 160ms ease; }
+.nav-item[hidden] { display: none !important; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 .nav-item.active { color: var(--ink); background: var(--accent); }
 .nav-icon { width: 19px; text-align: center; font-size: 1.06rem; font-weight: 800; }
