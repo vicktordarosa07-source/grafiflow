@@ -8,3 +8,5 @@ const output = join(root, 'build');
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
 cpSync(join(root, 'dist'), output, { recursive: true });
+cpSync(join(root, 'dist', 'index.html'), join(output, 'app.html'));
+cpSync(join(root, 'dist', 'vendas.html'), join(output, 'index.html'));

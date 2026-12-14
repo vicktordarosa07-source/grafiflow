@@ -29,8 +29,16 @@ const server = createServer((request, response) => {
   const path = existsSync(requestedPath) && statSync(requestedPath).isDirectory()
     ? resolve(requestedPath, 'index.html')
     : requestedPath;
-  if ((path !== root && !path.startsWith(`${root}${sep}`)) || !existsSync(path) || !statSync(path).isFile()) {
+  if (path !== root && !path.startsWith(`${root}${sep}`)) {
     response.writeHead(404).end('Não encontrado');
+    return;
+  }
+  if (!existsSync(path) || !statSync(path).isFile()) {
+    const notFoundPage = join(root, '404.html');
+    if (existsSync(notFoundPage)) {
+      response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      createReadStream(notFoundPage).pipe(response);
+    } else response.writeHead(404).end('Não encontrado');
     return;
   }
   response.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream', 'Cache-Control': 'no-store' });

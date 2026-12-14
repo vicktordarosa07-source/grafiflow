@@ -1,9 +1,13 @@
-const CACHE_NAME = 'metriflux-static-v76';
+const CACHE_NAME = 'metriflux-static-v80';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261212-sidebar-toggle-position-v1',
-  './app.js?v=20261212-sidebar-toggle-position-v1',
+  './app.html',
+  './vendas.css',
+  './vendas.js',
+  './styles.css?v=20261214-mobile-actions-v2',
+  './app.js?v=20261213-qa-v1',
+  './form-validation.js',
   './vendor/html2pdf.bundle.min.js?v=0.14.0',
   './money-input.js',
   './offline-billing.js',
@@ -44,7 +48,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match(event.request);
       if (cached) return cached;
       if (isNavigation) {
-        const appShell = await cache.match(new URL('./index.html', self.location.href).href);
+        const appShell = await cache.match(new URL('./app.html', self.location.href).href);
         if (appShell) return appShell;
       }
       throw error;

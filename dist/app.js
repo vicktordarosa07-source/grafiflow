@@ -2,6 +2,7 @@ import { deriveOfflineEntitlement } from './offline-billing.js';
 import { conflictCopyId, hasMeaningfulDraft, shouldQueueLocalRecord } from './cloud-sync-policy.js';
 import { legacyOwnerFromStorage, localDatabaseNameForOwner, UNOWNED_LEGACY_OWNER_MARKER } from './local-account-storage.js';
 import { formatMoneyInputValue, nextMoneyInputValue } from './money-input.js';
+import { isValidBrazilianPhone, isValidCpfCnpj, isValidEmail, maskBrazilianPhone, maskBrazilianPostalCode, maskCpfCnpj } from './form-validation.js';
 
 const APP_VERSION = '1.5.0';
 const DB_NAME = 'nesto-local-v1';
@@ -191,6 +192,8 @@ let savedMaterials = [];
 let savedCatalogItems = [];
 let savedMaterialVolumeTiers = [];
 let savedQuotes = [];
+let quoteListPage = 0;
+const QUOTE_PAGE_SIZE = 12;
 let savedCustomers = [];
 let savedTeamTasks = [];
 let savedPurchases = [];
@@ -237,6 +240,8 @@ let cloudSyncCapabilityCheckedAt = 0;
 let cloudSyncTimer;
 let cloudSyncRunning = false;
 let cloudSyncRequested = false;
+let cloudHasPendingChanges = false;
+let cloudSyncError = '';
 let cloudSyncChannel = null;
 let cloudPollTimer = null;
 let fullSyncRunning = false;
@@ -631,6 +636,9 @@ async function queueCloudMutation(storeName, value, { recordId = '', recordType 
     baseUpdatedAt: queuedBase,
     actorOperatorId,
   }));
+  cloudHasPendingChanges = true;
+  cloudSyncError = '';
+  updateConnectionStatus();
   scheduleCloudSync();
   cloudSyncChannel?.postMessage({ type: 'local-change', recordType: identity.type, recordId: identity.id });
 }
@@ -1121,18 +1129,27 @@ function renderWorkspaceBilling(subscription = null, periods = billingHistory) {
   };
   description.textContent = descriptions[state] || 'Consulte os planos disponíveis para sua conta.';
 
-  const planNames = { monthly: 'Mensal', annual: 'Anual', legacy: subscription?.permanent_free ? 'Gratuito permanente' : 'Acesso garantido' };
+  const planNames = { monthly: 'Mensal', annual: 'Anual', legacy: subscription?.permanent_free ? 'Acesso gratuito permanente' : 'Acesso legado' };
   const currentBillingPlan = BILLING_PLANS.find((plan) => plan.code === subscription?.billing_plan_code);
   const currentPlan = document.getElementById('billing-current-plan');
   const periodLabel = document.getElementById('billing-period-label');
   const dueLabel = document.getElementById('billing-due-label');
   const lastPaymentLabel = document.getElementById('billing-last-payment-label');
-  if (currentPlan) currentPlan.textContent = currentBillingPlan?.label || subscription?.billing_plan_name || planNames[subscription?.plan_type] || (state === 'trial_active' ? 'Teste grátis' : '—');
-  if (periodLabel) periodLabel.textContent = subscription?.current_period_start && subscription?.current_period_end
-    ? `${formatBillingDate(subscription.current_period_start)} — ${formatBillingDate(subscription.current_period_end)}`
-    : subscription?.trial_started_at && subscription?.trial_ends_at
-      ? `${formatBillingDate(subscription.trial_started_at)} — ${formatBillingDate(subscription.trial_ends_at)}` : '—';
-  if (dueLabel) dueLabel.textContent = formatBillingDate(subscription?.next_billing_at || subscription?.current_period_end);
+  if (currentPlan) currentPlan.textContent = state === 'legacy_access'
+    ? planNames.legacy
+    : currentBillingPlan?.label || subscription?.billing_plan_name || planNames[subscription?.plan_type] || (state.startsWith('trial_') ? 'Teste grátis' : state === 'trial_not_started' ? 'Ainda não iniciado' : '—');
+  if (periodLabel) periodLabel.textContent = state === 'legacy_access'
+    ? 'Sem prazo de expiração'
+    : subscription?.current_period_start && subscription?.current_period_end
+      ? `${formatBillingDate(subscription.current_period_start)} — ${formatBillingDate(subscription.current_period_end)}`
+      : subscription?.trial_started_at && subscription?.trial_ends_at
+        ? `${formatBillingDate(subscription.trial_started_at)} — ${formatBillingDate(subscription.trial_ends_at)}`
+        : state === 'trial_not_started' ? 'Começa quando o teste for ativado' : '—';
+  if (dueLabel) dueLabel.textContent = state === 'legacy_access'
+    ? 'Sem vencimento'
+    : state === 'trial_not_started' || state === 'trial_expired' || state === 'subscription_expired'
+      ? 'Não há próxima cobrança'
+      : formatBillingDate(subscription?.next_billing_at || subscription?.current_period_end);
   if (lastPaymentLabel) lastPaymentLabel.textContent = formatBillingDate(subscription?.last_payment_at, true);
 
   document.querySelectorAll('[data-billing-plan]').forEach((planButton) => {
@@ -1658,8 +1675,8 @@ function canSeeTeamCatalogItem(item) {
 
 function currentOperatorQuotes() {
   return teamAccess.team_enabled && teamOperator?.role !== 'admin'
-    ? savedQuotes.filter((quote) => quote._ownerOperatorId === teamOperator?.id)
-    : savedQuotes;
+    ? savedQuotes.filter((quote) => quote._ownerOperatorId === teamOperator?.id && !isConflictCopyRecord(quote))
+    : savedQuotes.filter((quote) => !isConflictCopyRecord(quote));
 }
 
 function currentOperatorRecords(items) {
@@ -1749,58 +1766,33 @@ function cloudSyncPayloadsEqual(recordType, left, right) {
   return JSON.stringify(stripSyncMetadata(left)) === JSON.stringify(stripSyncMetadata(right));
 }
 
-async function preserveRejectedCloudMutation(item) {
-  if (!item?.payload) return false;
-  if (item.recordType === 'draft') return false;
-  const now = new Date().toISOString();
+async function logRejectedCloudMutation(item, serverRecord) {
+  if (!item?.payload || item.recordType === 'draft' || !serverRecord?.payload) return false;
+  if (cloudSyncPayloadsEqual(item.recordType, item.payload, serverRecord.payload)) return false;
+  const current = await storeGet('settings', 'sync-conflict-log');
+  const entries = Array.isArray(current?.value) ? current.value : [];
   const id = conflictCopyId(item);
-  if (item.recordType === 'quote') {
-    if (await storeGet('quotes', id)) return true;
-    const quote = {
-      ...clone(item.payload), id,
-      name: `Cópia de conflito — ${item.payload.name || 'Orçamento sem nome'}`,
-      updatedAt: now,
-      isConflictCopy: true,
-    };
-    await storePut('quotes', quote);
-    savedQuotes = [quote, ...savedQuotes].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-    renderQuotes();
-    return true;
-  }
-  if ((item.recordType === 'material' || catalogCategoryFromRecordType(item.recordType)) && item.payload.id) {
-    const original = item.payload;
-    const isCatalogItem = isCatalogRecord(item.recordType, original) || String(item.recordId).startsWith('catalog:');
-    const id = isCatalogItem ? `catalog:${conflictCopyId(item)}` : conflictCopyId(item);
-    if (await storeGet('materials', id)) return true;
-    const copy = { ...clone(original), id, name: `Cópia de conflito — ${original.name || 'Material'}`, updatedAt: now, isConflictCopy: true };
-    await storePut('materials', copy);
-    if (isCatalogItem) {
-      savedCatalogItems = [copy, ...savedCatalogItems].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-      renderCatalogItems();
-    } else {
-      savedMaterials = [normalizeMaterial(copy), ...savedMaterials];
-      renderSavedMaterials();
-    }
-    return true;
-  }
-  if (item.recordType === 'customer' && item.payload.id) {
-    if (await storeGet('customers', id)) return true;
-    const customer = {
-      ...clone(item.payload),
-      id,
-      name: `Cópia de conflito — ${item.payload.name || 'Cliente'}`,
-      updatedAt: now,
-      isConflictCopy: true,
-    };
-    await storePut('customers', customer);
-    savedCustomers = [customer, ...savedCustomers].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    renderCustomers();
-    return true;
-  }
-  return false;
+  if (entries.some((entry) => entry.id === id)) return false;
+  const label = item.recordType === 'quote' ? 'Orçamento'
+    : item.recordType === 'customer' ? 'Cliente'
+      : item.recordType.startsWith('catalog_') || item.payload.catalogCategory ? 'Item do catálogo'
+        : item.recordType === 'material' ? 'Material base' : item.recordType;
+  entries.unshift({
+    id,
+    recordType: item.recordType,
+    recordId: item.recordId,
+    label,
+    recordName: String(item.payload.name || item.payload.itemName || 'Registro sem nome').slice(0, 160),
+    detectedAt: new Date().toISOString(),
+    localUpdatedAt: item.updatedAt || null,
+    serverUpdatedAt: serverRecord.updated_at || null,
+    resolution: 'A versão confirmada pela nuvem foi mantida; a versão local concorrente foi registrada neste dispositivo.',
+  });
+  await storePut('settings', { key: 'sync-conflict-log', value: entries.slice(0, 100), updatedAt: new Date().toISOString() }, { fromCloud: true });
+  return true;
 }
 
-async function applyCloudRecords(records) {
+async function applyCloudRecords(records, { forceRecordKeys = new Set() } = {}) {
   if (calculationHasUnsavedChanges) return true;
   let materialsChanged = false;
   let catalogChanged = false;
@@ -1810,7 +1802,8 @@ async function applyCloudRecords(records) {
     if (record.record_type === 'draft') continue;
     if (calculationHasUnsavedChanges) return true;
     const cloudTime = new Date(record.updated_at || 0).getTime() || 0;
-    if (await localRecordTimestamp(record.record_type, record.record_id) > cloudTime) continue;
+    const forceRemote = forceRecordKeys.has(`${record.record_type}:${record.record_id}`);
+    if (!forceRemote && await localRecordTimestamp(record.record_type, record.record_id) > cloudTime) continue;
     const isCatalogType = Boolean(catalogCategoryFromRecordType(record.record_type));
     const storeName = (record.record_type === 'material' || isCatalogType) ? 'materials'
       : record.record_type === 'customer' ? 'customers'
@@ -2059,10 +2052,11 @@ async function syncCloudNow() {
     return;
   }
   cloudSyncRunning = true;
+  cloudSyncError = '';
   let finishSync;
   cloudSyncCompletion = new Promise((resolve) => { finishSync = resolve; });
   let syncSucceeded = false;
-  updateAccountStatus('Sincronizando…');
+  updateConnectionStatus();
   try {
     const session = await usableCloudSession();
     if (calculationHasUnsavedChanges) {
@@ -2097,6 +2091,8 @@ async function syncCloudNow() {
     const conflictItems = [];
     const conflictedDeletes = [];
     const confirmedRows = [];
+    const conflictServerRecords = new Map();
+    const forcedRemoteKeys = new Set();
     for (let index = 0; index < changes.length; index += 100) {
       if (calculationHasUnsavedChanges) {
         updateAccountStatus('Rascunho local — sincronização pausada até salvar ou descartar o cálculo.');
@@ -2118,6 +2114,10 @@ async function syncCloudNow() {
           ? !remote.is_deleted
           : remote.is_deleted || !cloudSyncPayloadsEqual(item.recordType, item.payload, remote.payload);
         if (!rejected) continue;
+        if (!item.deleted) {
+          conflictServerRecords.set(item.id, remote);
+          forcedRemoteKeys.add(`${serverRecordType}:${item.recordId}`);
+        }
         if (item.deleted) conflictedDeletes.push(item);
         else conflictItems.push(item);
       }
@@ -2131,12 +2131,12 @@ async function syncCloudNow() {
         completedQueueIds.add(item.id);
       }
     }
-    let preservedConflicts = 0;
+    let loggedConflicts = 0;
     for (const item of conflictItems) {
       if (!completedQueueIds.has(item.id)) continue;
-      if (await preserveRejectedCloudMutation(item)) preservedConflicts += 1;
+      if (await logRejectedCloudMutation(item, conflictServerRecords.get(item.id))) loggedConflicts += 1;
     }
-    if (confirmedRows.length && await applyCloudRecords(confirmedRows)) {
+    if (confirmedRows.length && await applyCloudRecords(confirmedRows, { forceRecordKeys: forcedRemoteKeys })) {
       updateAccountStatus('Rascunho local — sincronização pausada até salvar ou descartar o cálculo.');
       return;
     }
@@ -2147,8 +2147,8 @@ async function syncCloudNow() {
       updateAccountStatus('Rascunho local — sincronização pausada até salvar ou descartar o cálculo.');
       return;
     }
-    if (preservedConflicts) {
-      showToast(`${preservedConflicts} versão(ões) local(is) conflitante(s) foi(foram) guardada(s) como cópia. Confira o histórico e o catálogo.`, 'error');
+    if (loggedConflicts) {
+      showToast(`${loggedConflicts} conflito(s) de edição foi(foram) resolvido(s) com a versão da nuvem e registrado(s) no histórico de sincronização.`, 'error');
     }
     const preservedDeleteConflicts = conflictedDeletes.filter((item) => completedQueueIds.has(item.id)).length;
     if (preservedDeleteConflicts) {
@@ -2157,7 +2157,9 @@ async function syncCloudNow() {
     syncSucceeded = true;
     updateAccountStatus('Sincronizado');
   } catch (error) {
+    cloudSyncError = error?.message || 'Falha na sincronização';
     updateAccountStatus(error?.message || 'Falha na sincronização. Tentaremos novamente.');
+    updateConnectionStatus();
     throw error;
   } finally {
     cloudSyncRunning = false;
@@ -2165,9 +2167,11 @@ async function syncCloudNow() {
     const syncablePending = teamAccess.team_enabled
       ? pending.filter((item) => !item.actorOperatorId || item.actorOperatorId === teamOperator?.id)
       : pending;
+    cloudHasPendingChanges = syncablePending.length > 0;
     const requested = cloudSyncRequested;
     cloudSyncRequested = false;
-    if (syncSucceeded && !calculationHasUnsavedChanges) updateAccountStatus('Sincronizado');
+    if (syncSucceeded && !calculationHasUnsavedChanges) cloudSyncError = '';
+    updateConnectionStatus();
     if (syncSucceeded && (syncablePending.length || requested)) scheduleCloudSync();
     finishSync?.();
   }
@@ -2277,14 +2281,14 @@ function updateAccountStatus(message = '') {
   const signedIn = Boolean(cloudSession?.user?.email || cloudSession?.user?.id);
   const authGateActive = document.body.classList.contains('auth-gate-active') || document.body.classList.contains('auth-pending');
   const manualSync = document.getElementById('manual-sync-button');
-  if (manualSync) manualSync.disabled = !configured || !navigator.onLine || calculationHasUnsavedChanges || cloudSyncRunning || fullSyncRunning;
+  if (manualSync) manualSync.disabled = !configured || !cloudSession?.access_token || !cloudWorkspaceId || !navigator.onLine || calculationHasUnsavedChanges || cloudSyncRunning || fullSyncRunning;
   if (button) {
     button.textContent = signedIn ? 'Minha conta' : 'Entrar e sincronizar';
     button.title = signedIn ? (cloudSession.user.email || cloudWorkspaceName || 'Conta Metriflux') : 'Entre para sincronizar seus dados entre dispositivos';
   }
   if (status) {
     status.textContent = message || (signedIn && calculationHasUnsavedChanges ? 'Rascunho local — sincronização pausada até salvar ou descartar o cálculo.' : authNotice || (signedIn
-      ? (cloudSyncRunning ? 'Sincronizando dados…' : !navigator.onLine ? 'Sem internet. Seus dados continuam salvos neste dispositivo.' : cloudWorkspaceName ? `Conectado a ${cloudWorkspaceName}.` : 'Conta conectada; aguardando sincronização.')
+      ? (cloudSyncRunning ? 'Sincronizando dados…' : cloudSyncError ? 'Falha na sincronização. Verifique a conexão e tente novamente.' : cloudHasPendingChanges ? 'Há alterações aguardando sincronização.' : !navigator.onLine ? 'Sem internet. Seus dados continuam salvos neste dispositivo.' : cloudWorkspaceName ? `Conectado a ${cloudWorkspaceName}.` : 'Conta conectada; aguardando sincronização.')
       : authGateActive ? (configured ? ({
         login: 'Entre para continuar no seu espaço.',
         signup: 'Preencha os dados para criar sua conta.',
@@ -3181,6 +3185,116 @@ function showToast(message, kind = 'success') {
   setTimeout(() => toast.remove(), 3400);
 }
 
+function setInlineFieldError(input, message = '') {
+  if (!input) return;
+  const error = document.getElementById(`${input.id}-error`);
+  input.setAttribute('aria-invalid', message ? 'true' : 'false');
+  if (error) {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+}
+
+function validateCustomerForm() {
+  const checks = [
+    ['customer-name', (input) => input.value.trim() ? '' : 'Informe o nome do cliente.'],
+    ['customer-phone', (input) => isValidBrazilianPhone(input.value) ? '' : 'Informe um telefone com DDD e 10 ou 11 dígitos.'],
+    ['customer-email', (input) => isValidEmail(input.value) ? '' : 'Informe um e-mail completo, como cliente@empresa.com.br.'],
+    ['customer-document', (input) => isValidCpfCnpj(input.value) ? '' : 'Informe um CPF ou CNPJ válido.'],
+  ];
+  let firstInvalid = null;
+  for (const [id, validate] of checks) {
+    const input = document.getElementById(id);
+    const message = input ? validate(input) : '';
+    if (input) {
+      input.dataset.validationAttempted = 'true';
+      setInlineFieldError(input, message);
+      if (message && !firstInvalid) firstInvalid = input;
+    }
+  }
+  if (firstInvalid) {
+    firstInvalid.focus({ preventScroll: true });
+    return false;
+  }
+  return true;
+}
+
+function validatePurchaseForm() {
+  const item = document.getElementById('purchase-catalog-item');
+  const total = document.getElementById('purchase-total');
+  const date = document.getElementById('purchase-date');
+  const quantity = document.getElementById('purchase-quantity');
+  const itemError = item && !item.value ? 'Selecione o produto ou insumo comprado.' : '';
+  const totalError = total && num(total.value) <= 0 ? 'Informe um valor total maior que R$ 0,00.' : '';
+  const dateError = date && !date.value ? 'Informe a data da compra.' : '';
+  const quantityError = quantity && (!Number.isFinite(Number(quantity.value)) || Number(quantity.value) <= 0) ? 'Informe uma quantidade maior que zero.' : '';
+  if (item) { item.dataset.validationAttempted = 'true'; setInlineFieldError(item, itemError); }
+  if (total) { total.dataset.validationAttempted = 'true'; setInlineFieldError(total, totalError); }
+  if (date) { date.dataset.validationAttempted = 'true'; setInlineFieldError(date, dateError); }
+  if (quantity) { quantity.dataset.validationAttempted = 'true'; setInlineFieldError(quantity, quantityError); }
+  const invalid = itemError ? item : totalError ? total : dateError ? date : quantityError ? quantity : null;
+  if (invalid) invalid.focus({ preventScroll: true });
+  return !invalid;
+}
+
+function updatePieceValidationRow(row, { attempted = false } = {}) {
+  if (!row) return true;
+  const fields = [
+    ['widthCm', 'Informe uma largura maior que zero.'],
+    ['heightCm', 'Informe uma altura maior que zero.'],
+    ['quantity', 'Use uma quantidade inteira igual ou maior que 1.'],
+  ];
+  let valid = true;
+  for (const [field, message] of fields) {
+    const input = row.querySelector(`[data-piece-field="${field}"]`);
+    const shouldShow = attempted || input?.dataset.validationAttempted === 'true';
+    const value = Number(input?.value);
+    const fieldValid = field === 'quantity'
+      ? Number.isFinite(value) && Number.isInteger(value) && value >= 1
+      : Number.isFinite(value) && value > 0;
+    if (!fieldValid) valid = false;
+    if (input && shouldShow) setInlineFieldError(input, fieldValid ? '' : message);
+  }
+  return valid;
+}
+
+function validatePiecesForSave() {
+  const rows = [...document.querySelectorAll('[data-piece-card]')];
+  let firstInvalid = null;
+  for (const row of rows) {
+    if (!updatePieceValidationRow(row, { attempted: true }) && !firstInvalid) {
+      firstInvalid = row.querySelector('[aria-invalid="true"]');
+    }
+  }
+  if (firstInvalid) {
+    firstInvalid.focus({ preventScroll: true });
+    showToast('Revise as medidas e a quantidade das peças destacadas.', 'error');
+    return false;
+  }
+  return true;
+}
+
+function applyInputMask(input) {
+  const mask = input?.dataset.inputMask;
+  if (!mask) return;
+  const selectionStart = input.selectionStart;
+  const digitsBeforeCaret = selectionStart === null ? null : digitsOnly(input.value.slice(0, selectionStart)).length;
+  const masked = mask === 'phone' ? maskBrazilianPhone(input.value)
+    : mask === 'cpf-cnpj' ? maskCpfCnpj(input.value)
+      : mask === 'postal-code' ? maskBrazilianPostalCode(input.value) : input.value;
+  if (masked !== input.value) {
+    input.value = masked;
+    if (digitsBeforeCaret === null) return;
+    let position = 0;
+    let digitsSeen = 0;
+    while (position < masked.length && digitsSeen < digitsBeforeCaret) {
+      if (/\d/.test(masked[position])) digitsSeen += 1;
+      position += 1;
+    }
+    try { input.setSelectionRange(position, position); } catch { /* selects do not expose a text caret */ }
+  }
+}
+
 function setValue(id, value) {
   const element = document.getElementById(id);
   if (element && document.activeElement !== element) {
@@ -3224,7 +3338,7 @@ function isStandaloneApp() {
 }
 
 function renderInstallButton() {
-  const visible = Boolean(deferredInstallPrompt) && !isStandaloneApp();
+  const visible = !isStandaloneApp();
   const topButton = document.getElementById('install-button');
   const helpButton = document.getElementById('help-install-button');
   if (topButton) topButton.hidden = !visible;
@@ -3233,7 +3347,11 @@ function renderInstallButton() {
 
 async function installApp() {
   if (!deferredInstallPrompt) {
-    showToast('Use o menu do navegador para adicionar o Metriflux à tela inicial.', 'error');
+    switchView('help-view');
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    showToast(isAppleMobile
+      ? 'No Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.'
+      : 'Abra o menu do navegador e escolha “Instalar Metriflux” ou “Adicionar à tela inicial”.');
     return;
   }
   const promptEvent = deferredInstallPrompt;
@@ -3307,10 +3425,10 @@ function renderPieces() {
   container.innerHTML = state.pieces.map((piece) => `
     <div class="piece-row" data-piece-card="${escapeHtml(piece.id)}">
       <label class="field"><span>Descrição</span><input data-piece-id="${escapeHtml(piece.id)}" data-piece-field="description" data-clear-on-focus="${piece.descriptionIsDefault ? 'true' : 'false'}" type="text" value="${escapeHtml(piece.description)}" /></label>
-      <label class="field"><span>Material</span><select data-piece-id="${escapeHtml(piece.id)}" data-piece-field="materialId">${state.materials.map((material) => `<option value="${escapeHtml(material.id)}" ${piece.materialId === material.id ? 'selected' : ''}>${escapeHtml(material.name)}</option>`).join('')}</select></label>
-      <label class="field"><span>Largura <small>(cm)</small></span><input data-piece-id="${escapeHtml(piece.id)}" data-piece-field="widthCm" type="number" min="0" step="0.1" value="${piece.widthCm || ''}" /></label>
-      <label class="field"><span>Altura <small>(cm)</small></span><input data-piece-id="${escapeHtml(piece.id)}" data-piece-field="heightCm" type="number" min="0" step="0.1" value="${piece.heightCm || ''}" /></label>
-      <label class="field"><span>Qtd.</span><input data-piece-id="${escapeHtml(piece.id)}" data-piece-field="quantity" type="number" min="1" step="1" value="${piece.quantity || 1}" /></label>
+      <label class="field"><span>Material</span><select data-piece-id="${escapeHtml(piece.id)}" data-piece-field="materialId" aria-label="Material da peça ${escapeHtml(piece.description || '')}">${state.materials.map((material) => `<option value="${escapeHtml(material.id)}" ${piece.materialId === material.id ? 'selected' : ''}>${escapeHtml(material.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Largura <small>(cm)</small></span><input id="piece-${escapeHtml(piece.id)}-widthCm" data-piece-id="${escapeHtml(piece.id)}" data-piece-field="widthCm" type="number" min="0.1" step="0.1" required inputmode="decimal" aria-label="Largura da peça ${escapeHtml(piece.description || '')} em centímetros" aria-describedby="piece-${escapeHtml(piece.id)}-widthCm-error" value="${piece.widthCm || ''}" /><small class="field-error" id="piece-${escapeHtml(piece.id)}-widthCm-error" role="alert" hidden></small></label>
+      <label class="field"><span>Altura <small>(cm)</small></span><input id="piece-${escapeHtml(piece.id)}-heightCm" data-piece-id="${escapeHtml(piece.id)}" data-piece-field="heightCm" type="number" min="0.1" step="0.1" required inputmode="decimal" aria-label="Altura da peça ${escapeHtml(piece.description || '')} em centímetros" aria-describedby="piece-${escapeHtml(piece.id)}-heightCm-error" value="${piece.heightCm || ''}" /><small class="field-error" id="piece-${escapeHtml(piece.id)}-heightCm-error" role="alert" hidden></small></label>
+      <label class="field"><span>Qtd.</span><input id="piece-${escapeHtml(piece.id)}-quantity" data-piece-id="${escapeHtml(piece.id)}" data-piece-field="quantity" type="number" min="1" step="1" required inputmode="numeric" aria-label="Quantidade de peças ${escapeHtml(piece.description || '')}" aria-describedby="piece-${escapeHtml(piece.id)}-quantity-error" value="${piece.quantity ?? ''}" /><small class="field-error" id="piece-${escapeHtml(piece.id)}-quantity-error" role="alert" hidden></small></label>
       <button class="row-remove" type="button" data-action="remove-piece" data-id="${escapeHtml(piece.id)}" aria-label="Remover peça">×</button>
     </div>
   `).join('');
@@ -3370,7 +3488,7 @@ function renderTeamWorkspace() {
     return;
   }
   const month = businessMonthKey();
-  const mine = savedQuotes.filter((quote) => quote._ownerOperatorId === teamOperator.id);
+  const mine = savedQuotes.filter((quote) => quote._ownerOperatorId === teamOperator.id && !isConflictCopyRecord(quote));
   const monthQuotes = mine.filter((quote) => quoteMonth(quote) === month);
   const approved = monthQuotes.filter((quote) => quote.status === 'approved');
   const pending = monthQuotes.filter((quote) => quote.status !== 'approved');
@@ -3428,7 +3546,7 @@ async function renderAdminWorkspace() {
   const memberList = document.getElementById('team-admin-members');
   if (memberList) memberList.innerHTML = teamMembers.map((member) => `<article class="team-list-row"><div><strong>${escapeHtml(member.name)}</strong><small>${member.role === 'admin' ? 'Administrador' : 'Operador'} · ${member.active ? 'Acesso ativo' : 'Acesso suspenso'}</small></div><div class="team-row-actions">${member.id !== teamOperator.id ? `${member.active ? `<button class="secondary-button small-button" type="button" data-action="edit-team-member" data-id="${escapeHtml(member.id)}">Redefinir PIN</button>` : ''}<button class="secondary-button small-button" type="button" data-action="toggle-team-member" data-id="${escapeHtml(member.id)}" data-active="${member.active ? 'false' : 'true'}">${member.active ? 'Suspender' : 'Reativar'}</button>` : ''}</div></article>`).join('');
   const review = document.getElementById('team-admin-catalog-review');
-  const catalog = [...savedMaterials, ...savedCatalogItems].filter((item) => !item._isShared);
+  const catalog = [...savedMaterials, ...savedCatalogItems].filter((item) => !item._isShared && !isConflictCopyRecord(item));
   if (review) review.innerHTML = catalog.length ? catalog.map((item) => {
     const recordType = item.catalogCategory ? catalogRecordType(item.catalogCategory) : 'material';
     const itemCategory = item.catalogCategory ? CATALOG_CATEGORY_LABELS[item.catalogCategory] : 'Material base';
@@ -3673,7 +3791,6 @@ function editVehicleGlassRecord(id) {
   const heading = document.getElementById('vehicle-glass-form-heading');
   if (heading) heading.textContent = 'Editar medição';
   syncVehicleGlassSourceFields();
-  document.getElementById('vehicle-glass-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   document.getElementById('vehicle-glass-make')?.focus({ preventScroll: true });
 }
 
@@ -3894,7 +4011,6 @@ function editTeamMember(id) {
   setValue('team-member-pin', '');
   const pin = document.getElementById('team-member-pin');
   if (pin) pin.required = true;
-  document.getElementById('team-member-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   pin?.focus({ preventScroll: true });
 }
 
@@ -3912,11 +4028,17 @@ async function setCatalogVisibility(recordType, recordId, shared) {
 
 function openPurchaseForm(defaultId = '') {
   const select = document.getElementById('purchase-catalog-item');
-  const items = [...savedMaterials.map((item) => ({ ...item, categoryLabel: 'Material base' })), ...savedCatalogItems.map((item) => ({ ...item, categoryLabel: CATALOG_CATEGORY_LABELS[item.catalogCategory] || 'Catálogo' }))].filter(canSeeTeamCatalogItem);
+  const items = [...savedMaterials.map((item) => ({ ...item, categoryLabel: 'Material base' })), ...savedCatalogItems.map((item) => ({ ...item, categoryLabel: CATALOG_CATEGORY_LABELS[item.catalogCategory] || 'Catálogo' }))].filter((item) => !isConflictCopyRecord(item) && canSeeTeamCatalogItem(item));
   if (!items.length) return showToast('Cadastre um material ou insumo no catálogo antes de registrar a compra.', 'error');
-  select.innerHTML = items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${item.categoryLabel}</option>`).join('');
-  if (defaultId && items.some((item) => item.id === defaultId)) select.value = defaultId;
-  document.getElementById('purchase-date').value = new Date().toISOString().slice(0, 10);
+  select.innerHTML = `<option value="">Selecione um produto ou insumo</option>${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${item.categoryLabel}</option>`).join('')}`;
+  select.value = defaultId && items.some((item) => item.id === defaultId) ? defaultId : '';
+  for (const field of [select, document.getElementById('purchase-total'), document.getElementById('purchase-date'), document.getElementById('purchase-quantity')]) {
+    if (field) {
+      delete field.dataset.validationAttempted;
+      setInlineFieldError(field, '');
+    }
+  }
+  document.getElementById('purchase-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   setValue('purchase-quantity', 1);
   setValue('purchase-total', 0);
   setValue('purchase-supplier', '');
@@ -3930,6 +4052,7 @@ function recordCatalogPurchase(id) {
 
 async function submitCatalogPurchase(event) {
   event.preventDefault();
+  if (!validatePurchaseForm()) return;
   const id = document.getElementById('purchase-catalog-item').value;
   const item = [...savedMaterials, ...savedCatalogItems].find((entry) => entry.id === id);
   if (!item) return showToast('Selecione um item disponível no catálogo.', 'error');
@@ -3966,11 +4089,36 @@ async function deleteCatalogPurchase(id) {
 function renderQuotes() {
   const container = document.getElementById('quotes-list');
   if (!container) return;
+  const pagination = document.getElementById('quotes-pagination');
+  const search = normalizeCustomerMatch(document.getElementById('quote-search')?.value || '');
+  const status = document.getElementById('quote-status-filter')?.value || 'all';
+  const visibleQuotes = savedQuotes.filter((quote) => !isConflictCopyRecord(quote));
+  const filtered = visibleQuotes.filter((quote) => {
+    if (status !== 'all' && quote.status !== status) return false;
+    if (!search) return true;
+    const snapshot = quote.snapshot || {};
+    const haystack = [
+      quote.name,
+      snapshot.clientQuote?.clientName,
+      ...(snapshot.pieces || []).map((piece) => piece.description),
+      ...(snapshot.materials || []).map((material) => material.name),
+    ].filter(Boolean).join(' ');
+    return normalizeCustomerMatch(haystack).includes(search);
+  });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / QUOTE_PAGE_SIZE));
+  quoteListPage = Math.min(Math.max(0, quoteListPage), pageCount - 1);
   if (!savedQuotes.length) {
     container.innerHTML = '<div class="empty-state"><strong>Nenhum orçamento salvo ainda</strong><p>Depois de preencher um cálculo, use “Salvar orçamento” para encontrá-lo aqui.</p></div>';
+    if (pagination) pagination.replaceChildren();
     return;
   }
-  container.innerHTML = savedQuotes.map((quote) => {
+  if (!filtered.length) {
+    container.innerHTML = '<div class="empty-state"><strong>Nenhum orçamento encontrado</strong><p>Altere a busca ou o filtro de status.</p></div>';
+    if (pagination) pagination.replaceChildren();
+    return;
+  }
+  const firstIndex = quoteListPage * QUOTE_PAGE_SIZE;
+  container.innerHTML = filtered.slice(firstIndex, firstIndex + QUOTE_PAGE_SIZE).map((quote) => {
     const editable = canEditTeamRecord(quote);
     const owner = teamAccess.team_enabled ? ` · ${escapeHtml(teamOwnerLabel(quote._ownerOperatorId))}` : '';
     return `
@@ -3981,6 +4129,11 @@ function renderQuotes() {
     </article>
   `;
   }).join('');
+  if (pagination) {
+    pagination.innerHTML = pageCount > 1
+      ? `<button class="secondary-button" type="button" data-action="quotes-page" data-page="${quoteListPage - 1}" ${quoteListPage <= 0 ? 'disabled' : ''} aria-label="Página anterior">Anterior</button><span>Página ${quoteListPage + 1} de ${pageCount} · ${filtered.length} orçamento(s)</span><button class="secondary-button" type="button" data-action="quotes-page" data-page="${quoteListPage + 1}" ${quoteListPage >= pageCount - 1 ? 'disabled' : ''} aria-label="Próxima página">Próxima</button>`
+      : `<span>${filtered.length} orçamento(s)</span>`;
+  }
 }
 
 function viewTeamQuote(id) {
@@ -3999,6 +4152,10 @@ function normalizeCustomerMatch(value) {
   return String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ');
 }
 
+function isConflictCopyRecord(record) {
+  return record?.isConflictCopy === true || /^c[oó]pia de conflito\s*[—–-]/i.test(String(record?.name || ''));
+}
+
 function inferLegacyCustomerId(quote) {
   if (quote.customerId) return quote.customerId;
   const quoteClient = quote.snapshot?.clientQuote || {};
@@ -4013,6 +4170,7 @@ function inferLegacyCustomerId(quote) {
 function customerQuoteMap() {
   const grouped = new Map(savedCustomers.map((customer) => [customer.id, []]));
   for (const quote of savedQuotes) {
+    if (isConflictCopyRecord(quote)) continue;
     const customerId = inferLegacyCustomerId(quote);
     if (grouped.has(customerId)) grouped.get(customerId).push(quote);
   }
@@ -4024,7 +4182,7 @@ function renderCustomerSelect() {
   const select = document.getElementById('quote-customer-select');
   if (!select) return;
   const selectedId = state.clientQuote.customerId || '';
-  select.innerHTML = '<option value="">Sem cliente vinculado</option>' + savedCustomers.map((customer) => `<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join('');
+  select.innerHTML = '<option value="">Sem cliente vinculado</option>' + savedCustomers.filter((customer) => !isConflictCopyRecord(customer)).map((customer) => `<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`).join('');
   select.value = savedCustomers.some((customer) => customer.id === selectedId) ? selectedId : '';
 }
 
@@ -4045,16 +4203,17 @@ function renderCustomers() {
   const detail = document.getElementById('customer-detail');
   if (!list || !detail) return;
   const count = document.getElementById('customer-count');
-  if (count) count.textContent = `${savedCustomers.length} ${savedCustomers.length === 1 ? 'cliente' : 'clientes'}`;
+  const normalCustomers = savedCustomers.filter((customer) => !isConflictCopyRecord(customer));
+  if (count) count.textContent = `${normalCustomers.length} ${normalCustomers.length === 1 ? 'cliente' : 'clientes'}`;
   const quotesByCustomer = customerQuoteMap();
   const search = normalizeCustomerMatch(document.getElementById('customer-search')?.value);
-  const customers = savedCustomers.filter((customer) => !search || [customer.name, customer.phone, customer.email, customer.document].some((value) => normalizeCustomerMatch(value).includes(search)));
+  const customers = normalCustomers.filter((customer) => !search || [customer.name, customer.phone, customer.email, customer.document].some((value) => normalizeCustomerMatch(value).includes(search)));
   if (!customers.some((customer) => customer.id === selectedCustomerId)) selectedCustomerId = customers[0]?.id || '';
   list.innerHTML = customers.length ? customers.map((customer) => {
     const total = customerTotals(customer, quotesByCustomer);
     return `<button class="customer-list-item ${customer.id === selectedCustomerId ? 'active' : ''}" type="button" data-action="select-customer" data-id="${escapeHtml(customer.id)}"><span class="customer-avatar">${escapeHtml((customer.name || '?').trim().charAt(0).toUpperCase())}</span><span class="customer-list-copy"><strong>${escapeHtml(customer.name)}</strong><small>${total.quotes.length} orçamento(s) · ${total.approvedCount} aprovado(s)</small></span></button>`;
   }).join('') : '<div class="empty-state customer-empty"><strong>Nenhum cliente encontrado</strong><p>Cadastre um cliente ou ajuste a busca.</p></div>';
-  const customer = savedCustomers.find((entry) => entry.id === selectedCustomerId);
+  const customer = normalCustomers.find((entry) => entry.id === selectedCustomerId);
   if (!customer) {
     detail.innerHTML = '<div class="empty-state"><strong>Selecione um cliente</strong><p>O histórico de orçamentos, aprovações e lucro aparecerá aqui.</p></div>';
     return;
@@ -4079,6 +4238,7 @@ function renderCustomers() {
 function resetCustomerForm() {
   const form = document.getElementById('customer-form');
   if (form) form.reset();
+  form?.querySelectorAll('[data-validation-attempted]').forEach((input) => { delete input.dataset.validationAttempted; setInlineFieldError(input, ''); });
   setValue('customer-id', '');
   const panel = document.getElementById('customer-form-panel');
   if (panel) panel.hidden = true;
@@ -4102,7 +4262,6 @@ function openCustomerForm(customer = null) {
     if (title) title.textContent = 'Editar cliente';
   }
   panel.hidden = false;
-  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   document.getElementById('customer-name')?.focus({ preventScroll: true });
 }
 
@@ -4124,6 +4283,7 @@ function applyCustomerToQuoteDraft(customer, { persist = true } = {}) {
 
 async function submitCustomer(event) {
   event.preventDefault();
+  if (!validateCustomerForm()) return;
   const id = document.getElementById('customer-id')?.value || uid('customer');
   const existing = savedCustomers.find((customer) => customer.id === id);
   const name = document.getElementById('customer-name')?.value.trim() || '';
@@ -4218,7 +4378,7 @@ function renderSavedMaterialVolumePricing() {
 function renderSavedMaterials() {
   const container = document.getElementById('saved-materials-list');
   if (!container) return;
-  const visibleMaterials = savedMaterials.filter(canSeeTeamCatalogItem);
+  const visibleMaterials = savedMaterials.filter((item) => !isConflictCopyRecord(item) && canSeeTeamCatalogItem(item));
   if (!visibleMaterials.length) {
     container.innerHTML = '<div class="empty-state"><strong>Catálogo vazio</strong><p>Cadastre as mídias que você mais usa para reutilizar dimensões e preços nos cálculos.</p></div>';
     return;
@@ -4245,7 +4405,7 @@ function renderSavedMaterials() {
 function renderCatalogItems() {
   const container = document.getElementById('catalog-items-list');
   if (!container) return;
-  const visibleCatalogItems = savedCatalogItems.filter(canSeeTeamCatalogItem);
+  const visibleCatalogItems = savedCatalogItems.filter((item) => !isConflictCopyRecord(item) && canSeeTeamCatalogItem(item));
   if (!visibleCatalogItems.length) {
     container.innerHTML = '<div class="empty-state"><strong>Nenhum item cadastrado</strong><p>Organize acabamentos, insumos, mão de obra e extras com a base de cobrança de cada item.</p></div>';
     return;
@@ -4328,7 +4488,7 @@ function editCatalogItem(id) {
   setValue('catalog-item-price', item.unitPrice);
   setValue('catalog-item-notes', item.notes || '');
   updateCatalogPricingControls();
-  document.getElementById('catalog-item-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('catalog-item-name')?.focus({ preventScroll: true });
 }
 
 async function submitCatalogItem(event) {
@@ -4378,7 +4538,7 @@ async function deleteCatalogItem(id) {
 function renderMaterialPicker() {
   const container = document.getElementById('material-picker-list');
   if (!container) return;
-  const visibleMaterials = savedMaterials.filter(canSeeTeamCatalogItem);
+  const visibleMaterials = savedMaterials.filter((item) => !isConflictCopyRecord(item) && canSeeTeamCatalogItem(item));
   if (!visibleMaterials.length) {
     container.innerHTML = '<div class="empty-state"><strong>Nenhum material salvo ainda</strong><p>Cadastre uma mídia no catálogo para usá-la em qualquer orçamento.</p><button class="secondary-button small-button" id="picker-open-catalog" type="button">Ir para o catálogo</button></div>';
     return;
@@ -4409,7 +4569,7 @@ function openMaterialCatalog() {
   closeMaterialPicker();
   switchView('materials-view');
   resetSavedMaterialForm();
-  document.getElementById('saved-material-form-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('saved-material-name')?.focus({ preventScroll: true });
 }
 
 function renderInstallationState() {
@@ -4534,7 +4694,7 @@ function renderClientQuotePreview() {
   const clientName = String(data.clientName || '').trim();
   const greeting = clientName ? `Olá, ${clientName}. Segue o orçamento solicitado.` : 'Olá! Segue o orçamento solicitado.';
   const quoteTitle = state.quoteName.trim() || 'Serviço de comunicação visual';
-  const total = computed.salePrice > 0 ? formatMoney(computed.salePrice) : 'Defina o preço de venda';
+  const total = computed.salePrice > 0 ? formatMoney(computed.salePrice) : 'Valor ainda não informado';
   const conditions = [
     String(data.validity || '').trim() ? `<div><span class="client-doc-condition-label">Validade</span><span class="client-doc-condition-value">${escapeHtml(data.validity)}</span></div>` : '',
     String(data.deadline || '').trim() ? `<div><span class="client-doc-condition-label">Prazo</span><span class="client-doc-condition-value">${escapeHtml(data.deadline)}</span></div>` : '',
@@ -4563,6 +4723,11 @@ function renderClientQuotePreview() {
 }
 
 function openClientQuoteModal() {
+  if (computed.salePrice <= 0) {
+    showToast('Informe um preço de venda maior que zero antes de gerar o PDF para o cliente.', 'error');
+    document.getElementById('sale-price')?.focus({ preventScroll: true });
+    return;
+  }
   renderClientQuoteForm();
   renderClientQuotePreview();
   const modal = document.getElementById('client-quote-modal');
@@ -4656,6 +4821,11 @@ function buildClientQuotePdfFilename() {
 
 async function prepareClientQuotePdf({ announce = true } = {}) {
   if (clientQuotePdfPreparing) return false;
+  if (computed.salePrice <= 0) {
+    updateClientQuotePdfActions();
+    showToast('O PDF não foi gerado: informe um preço de venda maior que zero.', 'error');
+    return false;
+  }
   if (clientQuoteNeedsSave()) {
     updateClientQuotePdfActions();
     return false;
@@ -4768,10 +4938,16 @@ function renderLayoutSvg(result, compact = false, layoutOverride = null, fixedHe
     const labelColor = materialLabelColor(color);
     const actualX = item.x + item.pad;
     const actualY = item.y + item.pad;
-    const label = `${item.description} · ${formatNumber(item.actualW / 10, 1)}×${formatNumber(item.actualH / 10, 1)}`;
-    const fontSize = Math.max(9, Math.min(28, Math.min(item.actualW, item.actualH) * 0.13));
-    const canShowLabel = item.actualW > 70 && item.actualH > 28;
-    return `<g><rect x="${actualX}" y="${actualY}" width="${item.actualW}" height="${item.actualH}" rx="${Math.min(8, item.actualW / 8)}" fill="${color}" fill-opacity="0.92" stroke="#ffffff" stroke-width="2"/><rect x="${actualX + 3}" y="${actualY + 3}" width="${Math.max(0, item.actualW - 6)}" height="${Math.max(0, item.actualH - 6)}" rx="${Math.min(6, item.actualW / 10)}" fill="none" stroke="rgba(7,45,84,.16)" stroke-width="1"/>${canShowLabel ? `<text x="${actualX + item.actualW / 2}" y="${actualY + item.actualH / 2}" text-anchor="middle" dominant-baseline="middle" font-size="${fontSize}" font-weight="750" fill="${labelColor}">${escapeXml(label)}</text>` : ''}</g>`;
+    const pieceName = String(item.description || 'Peça').trim();
+    const fontSize = Math.max(9, Math.min(22, Math.min(item.actualW, item.actualH) * 0.115));
+    const maxNameChars = Math.max(3, Math.floor((item.actualW - 18) / (fontSize * 0.62)));
+    const nameChars = Array.from(pieceName);
+    const shortName = nameChars.length > maxNameChars ? `${nameChars.slice(0, Math.max(1, maxNameChars - 1)).join('')}…` : pieceName;
+    const dimensions = `${formatNumber(item.actualW / 10, 1)} × ${formatNumber(item.actualH / 10, 1)} cm`;
+    const canShowLabel = item.actualW > 78 && item.actualH > fontSize * 2 + 16;
+    const centerX = actualX + item.actualW / 2;
+    const firstY = actualY + item.actualH / 2 - fontSize * 0.28;
+    return `<g><rect x="${actualX}" y="${actualY}" width="${item.actualW}" height="${item.actualH}" rx="${Math.min(8, item.actualW / 8)}" fill="${color}" fill-opacity="0.92" stroke="#ffffff" stroke-width="2"/><rect x="${actualX + 3}" y="${actualY + 3}" width="${Math.max(0, item.actualW - 6)}" height="${Math.max(0, item.actualH - 6)}" rx="${Math.min(6, item.actualW / 10)}" fill="none" stroke="rgba(7,45,84,.16)" stroke-width="1"/>${canShowLabel ? `<text x="${centerX}" y="${firstY}" text-anchor="middle" dominant-baseline="middle" font-size="${fontSize}" font-weight="750" fill="${labelColor}">${escapeXml(shortName)}</text><text x="${centerX}" y="${firstY + fontSize * 1.2}" text-anchor="middle" dominant-baseline="middle" font-size="${Math.max(8, fontSize * 0.72)}" font-weight="650" fill="${labelColor}">${escapeXml(dimensions)}</text>` : ''}</g>`;
   }).join('');
   const rulerLabel = `${formatNumber(width / 10, 1)} cm × ${formatNumber(height / 10, 1)} cm`;
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(`Aproveitamento de ${rulerLabel}`)}" style="max-height:${maxHeight}px;max-width:100%;height:auto"><rect x="0" y="0" width="${width}" height="${height}" fill="#e8f2f7"/><path d="M0 0H${width}M0 ${height}H${width}" stroke="#b3cbd7" stroke-width="2" stroke-dasharray="10 8"/>${svgItems}<text x="${Math.min(width - 5, Math.max(5, width / 2))}" y="${Math.max(14, height - 8)}" text-anchor="middle" font-size="${Math.max(10, Math.min(18, width * 0.03))}" font-weight="700" fill="#587487">${escapeXml(rulerLabel)}</text></svg>`;
@@ -5462,7 +5638,7 @@ async function saveAndContinueWithNewCalculation() {
 }
 
 function clearCurrentQuote() {
-  if (!window.confirm('Limpar os dados deste orçamento? Os orçamentos já salvos no histórico não serão apagados.')) return;
+  if (hasMeaningfulDraft({ value: state }) && !window.confirm('Limpar os dados deste orçamento? Os orçamentos já salvos no histórico não serão apagados.')) return;
   resetCurrentCalculation({ empty: true, message: 'Orçamento limpo. Agora você pode puxar um produto do catálogo.' });
 }
 
@@ -5601,7 +5777,7 @@ function updatePieceFromElement(element) {
     piece.descriptionIsDefault = false;
   }
   else if (field === 'materialId') piece[field] = element.value;
-  else if (field === 'quantity') piece[field] = Math.max(1, Math.floor(positive(element.value, 1)));
+  else if (field === 'quantity') piece[field] = element.value === '' ? '' : Number(element.value);
   else piece[field] = positive(element.value);
 }
 
@@ -5680,6 +5856,7 @@ function toggleInstallationPanel() {
 }
 
 async function saveQuote() {
+  if (!validatePiecesForSave()) return false;
   if (computed.blockingErrors.length) {
     showToast(computed.blockingErrors[0], 'error');
     return false;
@@ -5917,7 +6094,7 @@ function editSavedMaterial(id) {
   const title = document.getElementById('saved-material-form-title');
   if (title) title.textContent = 'Editar material base';
   syncSavedMaterialFormMode();
-  document.getElementById('saved-material-form-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('saved-material-name')?.focus({ preventScroll: true });
 }
 async function submitSavedMaterial(event) {
   event.preventDefault();
@@ -6013,12 +6190,41 @@ function updateConnectionStatus() {
   const badge = document.getElementById('connection-badge');
   const sidebarDot = document.getElementById('sidebar-status-dot');
   const sidebarText = document.getElementById('sidebar-status-text');
+  const hasAccountSession = Boolean(cloudSession?.access_token);
+  const hasSession = Boolean(hasAccountSession && cloudWorkspaceId);
+  const status = calculationHasUnsavedChanges
+    ? 'Rascunho local · ainda não sincronizado'
+    : !online
+      ? cloudHasPendingChanges ? 'Offline · alterações pendentes' : 'Offline'
+      : cloudSyncRunning
+        ? 'Sincronizando…'
+        : cloudSyncError
+          ? 'Erro ao sincronizar'
+            : !cloudHasPendingChanges && hasAccountSession && !cloudWorkspaceId
+              ? 'Conectando à nuvem…'
+              : cloudHasPendingChanges
+            ? hasSession ? 'Alterações aguardando sincronização' : 'Somente neste aparelho · alterações pendentes'
+            : hasSession ? 'Salvo na nuvem' : 'Somente neste aparelho';
+  const state = calculationHasUnsavedChanges ? 'draft'
+    : !online ? 'offline'
+      : cloudSyncRunning ? 'saving'
+        : cloudSyncError ? 'error'
+          : cloudHasPendingChanges ? 'pending'
+            : hasSession ? 'saved' : 'local';
+  const compactLabels = { draft: 'Rascunho', offline: 'Offline', saving: 'Salvando', error: 'Erro sync', pending: 'Pendente', saved: 'Na nuvem', local: 'Só aparelho' };
+  const displayedStatus = window.matchMedia?.('(max-width: 650px)').matches ? compactLabels[state] : status;
   if (badge) {
-    badge.classList.toggle('online', online);
-    badge.innerHTML = `<span class="status-dot ${online ? 'online' : ''}"></span><span>${online ? 'Online' : 'Offline'}</span>`;
+    badge.classList.toggle('online', state === 'saved');
+    badge.dataset.state = state;
+    badge.setAttribute('aria-label', `Sincronização: ${status}`);
+    badge.title = status;
+    badge.innerHTML = `<span class="status-dot ${state === 'saved' ? 'online' : ''}" aria-hidden="true"></span><span>${escapeHtml(displayedStatus)}</span>`;
   }
-  sidebarDot?.classList.toggle('online', online);
-  if (sidebarText) sidebarText.textContent = online ? 'Conexão disponível' : 'Modo local ativo';
+  sidebarDot?.classList.toggle('online', state === 'saved');
+  sidebarDot?.classList.toggle('pending', ['draft', 'pending', 'saving'].includes(state));
+  sidebarDot?.classList.toggle('offline', state === 'offline');
+  sidebarDot?.classList.toggle('error', state === 'error');
+  if (sidebarText) sidebarText.textContent = status;
   document.querySelectorAll('[data-billing-plan], #billing-start-trial-button').forEach((button) => {
     if (button.dataset.pending === 'true') return;
     const checkoutPlan = button.hasAttribute('data-billing-plan');
@@ -6107,6 +6313,11 @@ function handleClick(event) {
   if (actionButton) {
     const action = actionButton.dataset.action;
     const id = actionButton.dataset.id;
+    if (action === 'quotes-page') {
+      quoteListPage = Number(actionButton.dataset.page) || 0;
+      renderQuotes();
+      return;
+    }
     if (action === 'remove-piece') removePiece(id);
     if (action === 'remove-supply') removeSupply(id);
     if (action === 'remove-material') removeMaterial(id);
@@ -6267,6 +6478,28 @@ function handlePasswordVisibilityClick(event) {
 function handleInput(event) {
   const element = event.target;
   if (!(element.matches('input, select, textarea'))) return;
+  if (event.type === 'input' && element instanceof HTMLInputElement) applyInputMask(element);
+  const customerValidators = {
+    'customer-name': (input) => input.value.trim() ? '' : 'Informe o nome do cliente.',
+    'customer-phone': (input) => isValidBrazilianPhone(input.value) ? '' : 'Informe um telefone com DDD e 10 ou 11 dígitos.',
+    'customer-email': (input) => isValidEmail(input.value) ? '' : 'Informe um e-mail completo, como cliente@empresa.com.br.',
+    'customer-document': (input) => isValidCpfCnpj(input.value) ? '' : 'Informe um CPF ou CNPJ válido.',
+  };
+  if (customerValidators[element.id] && element.dataset.validationAttempted === 'true') {
+    setInlineFieldError(element, customerValidators[element.id](element));
+  }
+  if (element.id === 'purchase-catalog-item' && element.dataset.validationAttempted === 'true') {
+    setInlineFieldError(element, element.value ? '' : 'Selecione o produto ou insumo comprado.');
+  }
+  if (element.id === 'purchase-total' && element.dataset.validationAttempted === 'true') {
+    setInlineFieldError(element, num(element.value) > 0 ? '' : 'Informe um valor total maior que R$ 0,00.');
+  }
+  if (element.id === 'purchase-date' && element.dataset.validationAttempted === 'true') {
+    setInlineFieldError(element, element.value ? '' : 'Informe a data da compra.');
+  }
+  if (element.id === 'purchase-quantity' && element.dataset.validationAttempted === 'true') {
+    setInlineFieldError(element, Number(element.value) > 0 ? '' : 'Informe uma quantidade maior que zero.');
+  }
   if (element.id === 'recover-email' && event.type === 'input') {
     const previousError = recoveryEmailErrorMessage;
     setRecoveryEmailError('');
@@ -6286,6 +6519,16 @@ function handleInput(event) {
   }
   if (element.id === 'customer-search' && event.type === 'input') {
     renderCustomers();
+    return;
+  }
+  if (element.id === 'quote-search' && event.type === 'input') {
+    quoteListPage = 0;
+    renderQuotes();
+    return;
+  }
+  if (element.id === 'quote-status-filter' && event.type === 'change') {
+    quoteListPage = 0;
+    renderQuotes();
     return;
   }
   if (element.id === 'vehicle-glass-search' && event.type === 'input') {
@@ -6325,11 +6568,13 @@ function handleInput(event) {
   if (element.closest('#saved-material-form') && element.dataset.savedTierIndex === undefined && !['saved-material-calculation-mode', 'saved-material-basis'].includes(element.id)) return;
   if (event.type === 'input' && element instanceof HTMLInputElement && (element.dataset.materialId || element.dataset.pieceId)) {
     handleFieldEvent(element, { recalculate: false });
+    if (element.dataset.pieceId) updatePieceValidationRow(element.closest('[data-piece-card]'));
     scheduleQuoteCalculation();
     return;
   }
   if (event.type === 'input' && element instanceof HTMLSelectElement) return;
   handleFieldEvent(element);
+  if (element.dataset.pieceId) updatePieceValidationRow(element.closest('[data-piece-card]'));
 }
 
 function commitMoneyInputEdit(element, nextValue) {
@@ -6389,6 +6634,13 @@ function initialize() {
   document.addEventListener('click', handleClick);
   document.addEventListener('click', handlePasswordVisibilityClick);
   document.addEventListener('focusin', clearPresetTextOnFocus);
+  document.addEventListener('focusout', (event) => {
+    const input = event.target;
+    if (input?.matches?.('[data-piece-field="widthCm"], [data-piece-field="heightCm"], [data-piece-field="quantity"]')) {
+      input.dataset.validationAttempted = 'true';
+      updatePieceValidationRow(input.closest('[data-piece-card]'));
+    }
+  });
   document.addEventListener('beforeinput', handleMoneyBeforeInput);
   document.addEventListener('paste', handleMoneyPaste);
   document.addEventListener('input', handleInput);
@@ -6458,6 +6710,8 @@ function initialize() {
   renderInstallButton();
   registerWebMcpTools();
   loadPersistence().then(async () => {
+    cloudHasPendingChanges = (await storeGetAll('syncQueue').catch(() => [])).length > 0;
+    updateConnectionStatus();
     if (!state.pieces.length) state.pieces.push(defaultPiece(state.materials[0]?.id));
     renderAll({ persistDraft: false });
     const handled = await handleAuthCallback();
@@ -6500,7 +6754,7 @@ function initialize() {
     updateAccountStatus();
     setAuthAccessUI(false);
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261212-sidebar-toggle-position-v1').catch(() => undefined);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=20261213-qa-v1').catch(() => undefined);
 }
 
 initialize();

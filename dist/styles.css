@@ -679,7 +679,7 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
   .panel-heading { flex-wrap: wrap; }
   .topbar-actions .account-button { display: inline-flex; padding: 8px 9px; font-size: 0.67rem; }
   .topbar-actions #manual-sync-button { display: inline-flex; padding: 8px 9px; font-size: 0.67rem; }
-  .topbar-actions #print-button { display: none; }
+  .topbar-actions #print-button { display: inline-flex; }
   .mobile-pdf-button { position: fixed; z-index: 18; left: calc(72px + 10px + env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; min-height: 50px; justify-content: center; align-items: center; padding: 12px; border-radius: 12px; box-shadow: 0 12px 28px rgba(3, 75, 125, 0.28); font-size: 0.82rem; }
   #calculator-view { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
   .billing-gate-card { padding: 23px 18px; border-radius: 17px; }
@@ -782,6 +782,57 @@ input:disabled, select:disabled { color: #8195a1; background: #edf3f6; }
 .glass-record-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; flex: 0 0 auto; }
 .glass-review-panel { margin-top: 16px; }
 @media (max-width: 1000px) { .glass-library-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* QA pass: responsive toolbar, validation, touch targets and list controls */
+small { color: #50687c; }
+.muted-copy { color: #50687c; font-size: .9rem; }
+.material-note, .field-hint, .saved-material-card-meta, .saved-material-card-supplier,
+.team-list-row small, .business-metric-card > small { color: #50687c; }
+.field-error { display: block; margin: 6px 0 0; color: #a61d32; font-size: .72rem; font-weight: 700; line-height: 1.35; }
+.field-error[hidden] { display: none !important; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #bd3046; }
+.topbar-actions { flex-wrap: nowrap; }
+.toolbar-more { position: relative; flex: 0 0 auto; }
+.toolbar-more > summary { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; list-style: none; cursor: pointer; }
+.toolbar-more > summary::-webkit-details-marker { display: none; }
+.toolbar-more[open] > summary { border-color: var(--accent); background: #edf9fe; }
+.toolbar-menu { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; display: grid; gap: 8px; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+.toolbar-menu .secondary-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; white-space: normal; }
+.toolbar-menu .install-button[hidden] { display: none !important; }
+.saved-material-actions .icon-button, .quote-card .icon-button, .customer-detail-actions .icon-button { width: 40px; height: 40px; flex: 0 0 40px; }
+.row-remove { width: 40px; height: 40px; color: #60778b; border-radius: 8px; }
+.finance-month-field { position: relative; z-index: 4; width: min(220px, 100%); flex: 0 0 auto; }
+.finance-month-field input { position: relative; z-index: 4; cursor: pointer; }
+.view-header:has(.finance-month-field) { position: relative; z-index: 3; align-items: center; overflow: visible; }
+.quote-list-controls { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(180px, 240px); gap: 12px; margin: 0 0 15px; }
+.quote-pagination { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 16px 0 0; }
+.quote-pagination > span { color: #50687c; font-size: .78rem; font-weight: 700; }
+.quote-pagination button { min-width: 40px; min-height: 40px; }
+.quote-pagination button:disabled { opacity: .5; cursor: not-allowed; }
+.team-form-modal { display: flex; flex-direction: column; overflow: hidden; }
+.team-form-modal form { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 3px 8px 0; }
+.team-form-modal .form-actions { position: sticky; z-index: 2; bottom: -8px; padding: 12px 0 4px; background: var(--paper); border-top: 1px solid var(--line); }
+.modal-layout-canvas svg { min-width: min(100%, 560px); max-height: min(70vh, 820px) !important; }
+.sidebar-bottom .offline-note { display: none; }
+.topbar-actions .connection-badge { display: inline-flex; max-width: min(250px, calc(100vw - 120px)); white-space: normal; overflow-wrap: anywhere; }
+.connection-badge[data-state="pending"], .connection-badge[data-state="draft"] { color: #805600; border-color: #f1d18a; background: #fff9e9; }
+.connection-badge[data-state="error"], .connection-badge[data-state="offline"] { color: #9d3348; border-color: #efc7cf; background: #fff4f5; }
+.connection-badge .status-dot.pending { background: #dc9b16; box-shadow: 0 0 0 3px rgba(220, 155, 22, .16); }
+.connection-badge[data-state="error"] .status-dot, .connection-badge[data-state="offline"] .status-dot { background: var(--danger); }
+.toolbar-menu { max-height: min(72vh, 480px); overflow-y: auto; overscroll-behavior: contain; }
+
+@media (max-width: 650px) {
+  .topbar-actions { width: 100%; margin-left: 0; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+  .topbar-actions .connection-badge { display: inline-flex; max-width: min(142px, 48vw); flex: 0 1 auto; padding: 6px 8px; font-size: .66rem; }
+  .topbar-actions > .secondary-button, .toolbar-more > summary { display: inline-flex; min-height: 40px; padding: 9px 10px; font-size: .72rem; }
+  .topbar-actions .toolbar-more > summary { display: inline-flex; }
+  .topbar-actions > .primary-button { min-height: 40px; }
+  .toolbar-menu { position: fixed; z-index: 70; top: auto; right: max(10px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .toolbar-menu .secondary-button { display: inline-flex; }
+  .quote-list-controls { grid-template-columns: minmax(0, 1fr); }
+  .piece-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .72fr) minmax(0, .72fr) minmax(0, .55fr) 40px; }
+  .supply-row { grid-template-columns: minmax(0, 1fr) minmax(0, .6fr) minmax(0, .7fr) 40px; }
+}
 @media (max-width: 650px) {
   .glass-record-card { align-items: stretch; flex-direction: column; }
   .glass-record-title { align-items: flex-start; flex-direction: column; }

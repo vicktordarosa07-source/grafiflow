@@ -1,0 +1,7 @@
+.playwright-cli
+output
+tests
+build
+node_modules
+.git
+*.log

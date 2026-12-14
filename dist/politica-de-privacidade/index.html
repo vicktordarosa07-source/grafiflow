@@ -3,59 +3,70 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex,nofollow" />
-  <title>Política de privacidade | Metriflux</title>
+  <meta name="robots" content="index,follow" />
+  <meta name="theme-color" content="#0b3154" />
+  <title>Política de Privacidade | Metriflux</title>
   <style>
-    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#102f50;background:#f3f8fc;font-synthesis:none}
-    *{box-sizing:border-box}body{margin:0;padding:40px 18px}.document{max-width:900px;margin:auto;padding:clamp(22px,5vw,54px);border:1px solid #d6e4ee;border-radius:22px;background:#fff;box-shadow:0 18px 50px #092f5012}
-    .brand{color:#098ed1;font-weight:850;letter-spacing:.02em}.notice{margin:22px 0;padding:15px 18px;border:1px solid #e8b54f;border-left:5px solid #d99100;border-radius:10px;background:#fff9e8;color:#624600;line-height:1.55}
-    h1{margin:8px 0 10px;font-size:clamp(2rem,5vw,3rem);line-height:1.08}h2{margin-top:32px;font-size:1.18rem}p,li{color:#526c82;line-height:1.7}strong{color:#173a5b}.pending{color:#9a5200;font-weight:750}
-    .back{display:inline-flex;margin-top:24px;padding:11px 16px;border-radius:9px;background:#098ed1;color:#fff;font-weight:750;text-decoration:none}
-    @media(max-width:520px){body{padding:14px 10px}.document{border-radius:15px}}
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#102f50;background:#f3f8fc;font-synthesis:none}*{box-sizing:border-box}body{margin:0;padding:20px 14px 48px}.site-header{max-width:960px;margin:0 auto 16px;display:flex;align-items:center;justify-content:space-between;gap:14px}.brand{display:flex;align-items:center;gap:12px;color:#102f50;font-weight:850;text-decoration:none}.brand img{width:48px;height:48px;object-fit:contain;border-radius:12px;background:#fff}.brand span{font-size:1.05rem}.back{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 14px;border:1px solid #bfd4e2;border-radius:10px;background:#fff;color:#0b3154;font-weight:750;text-decoration:none}.document{max-width:960px;margin:auto;padding:clamp(22px,5vw,56px);border:1px solid #d6e4ee;border-radius:22px;background:#fff;box-shadow:0 18px 50px #092f5012}.eyebrow{margin:0;color:#087faf;font-size:.72rem;font-weight:850;letter-spacing:.13em;text-transform:uppercase}h1{margin:8px 0;font-size:clamp(2rem,5vw,3rem);line-height:1.08;letter-spacing:-.035em}h2{margin:32px 0 9px;font-size:1.15rem}p,li{color:#415d74;line-height:1.72}strong{color:#173a5b}.placeholder{padding:2px 5px;border-radius:5px;background:#e5f5fb;color:#07577e;font-weight:800;overflow-wrap:anywhere}.contact-card{margin:22px 0;padding:17px 19px;border:1px solid #d4e4ed;border-left:4px solid #079bd8;border-radius:12px;background:#f5faff;line-height:1.8}.doc-date{color:#647d90;font-size:.88rem}.legal-nav{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px;padding-top:18px;border-top:1px solid #dce7ee}.legal-nav a{color:#087caf;font-weight:700}.site-footer{max-width:960px;margin:14px auto 0;color:#647d90;font-size:.8rem;text-align:center}@media(max-width:520px){body{padding:12px 10px 32px}.site-header{align-items:flex-start}.brand img{width:40px;height:40px}.brand span{font-size:.9rem}.back{font-size:.8rem}.document{border-radius:15px;padding:22px 18px}}
   </style>
 </head>
 <body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Metriflux — voltar ao sistema"><img src="../metriflux-icon-192.png" alt="" /><span>Metriflux</span></a>
+    <a class="back" href="/">Voltar ao Metriflux</a>
+  </header>
   <main class="document">
-    <div class="brand">Metriflux · orçamento gráfico</div>
-    <h1>Política de privacidade</h1>
-    <p>Versão preliminar de 11 de dezembro de 2026.</p>
-    <div class="notice"><strong>Documento em revisão — não é a versão jurídica final.</strong> O responsável pelo Metriflux precisa preencher seus dados, confirmar prazos e práticas operacionais e revisar este texto antes da liberação comercial.</div>
+    <p class="eyebrow">Documento do serviço</p>
+    <h1>Política de Privacidade</h1>
+    <p class="doc-date">Última atualização: 13 de dezembro de 2026</p>
 
-    <h2>1. Quem trata os dados</h2>
-    <p>Responsável pelo tratamento: <span class="pending">[PENDENTE: nome ou razão social, CPF/CNPJ, endereço e contato do controlador]</span>. Solicitações sobre dados pessoais devem ser encaminhadas para <span class="pending">[PENDENTE: canal de privacidade]</span>.</p>
+    <h2>1. Controlador e contato</h2>
+    <p>O controlador dos dados pessoais tratados pelo Metriflux é <span class="placeholder">{{RAZAO_SOCIAL}}</span>, CNPJ <span class="placeholder">{{CNPJ}}</span>, com endereço em <span class="placeholder">{{ENDERECO}}</span>. Para suporte ou assuntos sobre privacidade, entre em contato por <span class="placeholder">{{EMAIL_CONTATO}}</span>. O contato do encarregado pelo tratamento de dados pessoais é <span class="placeholder">{{EMAIL_DPO}}</span>.</p>
 
     <h2>2. Dados tratados</h2>
     <ul>
-      <li>Dados de conta: nome, e-mail, senha protegida pelo serviço de autenticação, dados do espaço de trabalho e, quando o login social estiver habilitado, identificador e dados básicos recebidos do provedor escolhido.</li>
-      <li>Dados cadastrais opcionais: CPF, telefone, endereço e informações de identificação comercial.</li>
-      <li>Conteúdo inserido pelo usuário: clientes, orçamentos, materiais, acabamentos, insumos, mão de obra, mídias, custos e histórico.</li>
-      <li>Dados de assinatura: plano, identificadores de checkout e cobrança, status, valores, vencimentos e eventos de pagamento. Dados completos de cartão são tratados pelo provedor de pagamento, não pelo Metriflux.</li>
-      <li>Dados técnicos necessários para sessão, sincronização, segurança e funcionamento offline.</li>
+      <li>Conta e autenticação: nome, e-mail, identificador da conta e credenciais protegidas pelo serviço de autenticação. Se um provedor social estiver habilitado e for escolhido, também podem ser recebidos os dados básicos disponibilizados por ele.</li>
+      <li>Dados informados pelo usuário: telefone, CPF ou CNPJ, endereço e dados profissionais, quando cadastrados.</li>
+      <li>Conteúdo do espaço de trabalho: clientes, orçamentos, peças, medidas, materiais, fornecedores, custos, compras, tarefas, PINs de operadores e configurações da equipe.</li>
+      <li>Assinatura e cobrança: plano, identificadores de checkout, status, valores, datas de vencimento e confirmação de pagamento. Dados completos de cartão são processados pelo provedor de pagamento, e não são armazenados pelo Metriflux.</li>
+      <li>Dados técnicos: informações necessárias para autenticação, segurança, sincronização, diagnóstico e funcionamento offline, como registros de sincronização e dados mantidos no armazenamento local do aparelho.</li>
     </ul>
 
-    <h2>3. Finalidades</h2>
-    <p>Os dados são utilizados para fornecer a conta e as funções do Metriflux, sincronizar os registros entre dispositivos, gerar orçamentos e PDFs, prestar suporte, proteger o serviço, administrar assinaturas e cumprir obrigações legais. A base legal aplicável a cada operação deve ser confirmada pelo responsável na revisão final.</p>
+    <h2>3. Finalidades e bases de tratamento</h2>
+    <p>Os dados são usados para criar e proteger contas, prestar as funções do Metriflux, manter espaços individuais e de equipe, sincronizar registros entre dispositivos, calcular e exportar orçamentos, processar assinaturas, responder a solicitações, prevenir fraude e cumprir obrigações legais. Conforme cada operação, o tratamento pode se apoiar na execução do contrato, no cumprimento de obrigação legal ou regulatória, no exercício regular de direitos, no legítimo interesse com respeito aos direitos do titular ou no consentimento quando exigido.</p>
 
-    <h2>4. Armazenamento e prestadores</h2>
-    <p>O sistema utiliza infraestrutura da Supabase para autenticação e dados, da Vercel para hospedagem e funções da aplicação e do Asaas para checkout e processamento de pagamentos. A busca de CEP pode consultar o serviço ViaCEP. Os dados necessários são compartilhados com cada prestador para cumprir sua finalidade. <span class="pending">[PENDENTE: confirmar regiões de armazenamento, contratos, transferências internacionais e lista final de operadores.]</span></p>
-    <p>O modo offline pode guardar dados e informações de sessão no armazenamento deste dispositivo. Alterações locais podem ser sincronizadas quando a conexão voltar. Mantenha dispositivos protegidos e encerre sua sessão em aparelhos compartilhados.</p>
+    <h2>4. Compartilhamento e infraestrutura</h2>
+    <p>Para operar o serviço, dados estritamente necessários podem ser processados por provedores de infraestrutura e autenticação, hospedagem e funções da aplicação, e pagamentos, incluindo Supabase, Vercel e Asaas. A consulta de CEP pode enviar o CEP digitado ao serviço ViaCEP. Cada provedor recebe apenas os dados necessários à função correspondente, conforme seus próprios termos e controles de segurança. Dados de um espaço de equipe são disponibilizados aos membros conforme as permissões do produto e as decisões do administrador.</p>
+    <p>Os provedores podem manter infraestrutura em diferentes regiões. Quando houver transferência internacional de dados pessoais, ela será realizada de acordo com a legislação aplicável e com as salvaguardas pertinentes. O Metriflux não vende dados pessoais.</p>
 
-    <h2>5. Retenção, exportação e exclusão</h2>
-    <p><span class="pending">[PENDENTE: definir prazos de retenção por categoria, rotina de backup, procedimento de exportação e prazo de exclusão após encerramento da conta.]</span> Obrigações legais e financeiras podem exigir a conservação de determinados registros pelo prazo aplicável.</p>
+    <h2>5. Armazenamento local, sincronização e segurança</h2>
+    <p>O aplicativo pode guardar dados e informações de sessão no dispositivo para permitir o uso offline e preparar a sincronização. Quando a conexão retorna, alterações pendentes podem ser enviadas ao espaço de trabalho autenticado. Em aparelhos compartilhados, encerre a sessão e proteja o acesso ao dispositivo. Controles de autenticação, permissões e proteção de transporte são aplicados, mas nenhum serviço conectado à internet pode garantir risco zero.</p>
 
-    <h2>6. Direitos dos titulares</h2>
-    <p>O titular pode solicitar confirmação de tratamento, acesso, correção, informações sobre compartilhamento e demais direitos previstos na legislação aplicável, por meio do canal de privacidade acima. A identidade e a legitimidade do solicitante podem ser verificadas para proteger a conta e os dados.</p>
+    <h2>6. Retenção, cópia e exclusão</h2>
+    <p>Os dados da conta são mantidos enquanto necessários para prestar o serviço e atender às finalidades descritas. Após o encerramento da conta ou solicitação de exclusão, os dados serão eliminados ou anonimizados quando possível, ressalvados registros que devam ser conservados por obrigação legal, exercício regular de direitos, prevenção a fraude ou cópias técnicas temporárias de segurança. O usuário pode exportar uma cópia dos dados pela função de backup disponível no aplicativo e solicitar suporte para questões de acesso ou exclusão.</p>
 
-    <h2>7. Segurança e incidentes</h2>
-    <p>O Metriflux utiliza controles técnicos de autenticação, permissões e proteção de transporte. Nenhum serviço conectado à internet pode prometer risco zero. O responsável deve manter procedimento de resposta a incidentes e comunicar titulares e autoridades quando exigido.</p>
+    <h2>7. Direitos dos titulares</h2>
+    <p>O titular pode solicitar confirmação do tratamento, acesso, correção, anonimização, bloqueio ou eliminação quando cabível, portabilidade nos termos aplicáveis, informações sobre compartilhamento e revisão de decisões automatizadas quando previstas em lei. Os pedidos podem ser enviados ao contato do encarregado indicado nesta página. Para proteger a conta, poderá ser solicitada verificação de identidade e legitimidade.</p>
 
-    <h2>8. Cookies, armazenamento local e analytics</h2>
-    <p>O sistema usa armazenamento local para sessão, preferências, dados offline e sincronização. A lista de cookies, ferramentas de analytics e tecnologias de terceiros deve ser confirmada na revisão operacional antes da publicação final.</p>
+    <h2>8. Cookies e tecnologias semelhantes</h2>
+    <p>O Metriflux usa armazenamento local necessário à sessão, preferências, dados offline e sincronização. Tecnologias de terceiros podem ser usadas para autenticação e processamento do serviço. O aplicativo não deve usar dados de navegação para publicidade comportamental sem a informação e a base legal apropriadas.</p>
 
-    <h2>9. Atualizações desta política</h2>
-    <p>Versões futuras indicarão a data de atualização e serão apresentadas de forma adequada aos usuários quando houver mudança relevante.</p>
-    <p>Para retomar o cadastro, feche esta aba. O formulário continua aberto na aba anterior.</p>
-    <a class="back" href="/" target="_blank" rel="noopener noreferrer">Abrir o Metriflux em outra aba</a>
+    <h2>9. Atualizações e incidentes</h2>
+    <p>Esta política pode ser atualizada para refletir mudanças no serviço ou na legislação. Alterações relevantes serão comunicadas por meio adequado. Em caso de incidente de segurança que possa causar risco ou dano relevante, o controlador adotará as providências e comunicações exigidas pela legislação aplicável.</p>
+
+    <nav class="legal-nav" aria-label="Navegação dos documentos"><a href="/">Voltar ao Metriflux</a><a href="/termos-de-uso/">Termos de Uso</a><a href="mailto:{{EMAIL_DPO}}">Falar com o encarregado</a></nav>
   </main>
+  <footer class="site-footer">Metriflux · metriflux.com.br</footer>
+  <script>
+    document.querySelectorAll('a[href="/"]').forEach((link) => link.addEventListener('click', (event) => {
+      try {
+        if (window.opener && window.opener.location.origin === window.location.origin) {
+          event.preventDefault();
+          window.opener.focus();
+          window.close();
+        }
+      } catch { /* Se não houver aba de origem, o link abre o início normalmente. */ }
+    }));
+  </script>
 </body>
 </html>
