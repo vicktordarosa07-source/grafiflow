@@ -1,12 +1,13 @@
-const CACHE_NAME = 'metriflux-static-v80';
+const CACHE_NAME = 'metriflux-static-v81';
 const APP_SHELL = [
   './',
   './index.html',
   './app.html',
   './vendas.css',
   './vendas.js',
+  './planos.html',
   './styles.css?v=20261214-mobile-actions-v2',
-  './app.js?v=20261213-qa-v1',
+  './app.js?v=20261217-r3',
   './form-validation.js',
   './vendor/html2pdf.bundle.min.js?v=0.14.0',
   './money-input.js',
@@ -16,7 +17,9 @@ const APP_SHELL = [
   './api/config?v=20261122-metriflux-plan-pricing',
   './manifest.webmanifest?v=20261122-metriflux-plan-pricing',
   './metriflux-favicon.png',
-  './metriflux-logo.png',
+  './metriflux-favicon-32.png',
+  './metriflux-icon-128.png',
+  './metriflux-logo-320.png',
   './login-print-roll-v1.png',
   './metriflux-icon-192.png',
   './metriflux-icon-512.png',

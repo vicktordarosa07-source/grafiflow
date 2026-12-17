@@ -28,7 +28,7 @@ const permanentFreeAccountsMigration = await readFile(new URL('../supabase/migra
 
 const scenarios = [
   ['01 new user waits at the trial gate', () => assert.equal(deriveEntitlement({}, now).state, 'trial_not_started')],
-  ['02 trial activation grants exactly fifteen full days', () => assert.equal(trialEndsAt(now).getTime() - now.getTime(), 15 * 86_400_000)],
+  ['02 new trial activation grants exactly fourteen full days', () => assert.equal(trialEndsAt(now).getTime() - now.getTime(), 14 * 86_400_000)],
   ['03 logout and later login reuse the same persisted end date', () => {
     const end = trialEndsAt(now);
     assert.equal(deriveEntitlement({ trial_used: true, trial_status: 'active', trial_ends_at: end }, new Date(now.getTime() + 2 * 86_400_000)).trialEndsAt.getTime(), end.getTime());

@@ -20,7 +20,7 @@
     <div class="app-shell" hidden>
       <aside class="sidebar" id="primary-sidebar" aria-label="Navegação principal">
         <div class="brand">
-          <img class="brand-logo-full" src="./metriflux-logo.png" alt="Metriflux" />
+          <img class="brand-logo-full" src="./metriflux-logo-320.png" alt="Metriflux" />
           <img class="brand-logo" src="./metriflux-icon-192.png" alt="Metriflux" />
         </div>
 
@@ -311,7 +311,7 @@
     <div class="modal-backdrop account-modal" id="account-modal" hidden>
       <div class="account-access-layout" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
         <aside class="auth-brand-panel" aria-label="Sobre o Metriflux">
-          <img class="auth-brand-logo" src="./metriflux-logo.png" alt="Metriflux" />
+          <img class="auth-brand-logo" src="./metriflux-logo-320.png" alt="Metriflux" />
           <div class="auth-brand-copy">
             <h1>Seus orçamentos,<br />em um fluxo mais claro.</h1>
             <p>Calcule materiais, organize custos e gere propostas em um só lugar.</p>
@@ -435,11 +435,11 @@
     <div id="billing-gate" class="billing-gate" role="dialog" aria-modal="true" aria-labelledby="billing-gate-title" hidden>
       <section class="billing-gate-card">
         <span class="section-kicker">MINHA ASSINATURA</span>
-        <h2 id="billing-gate-title">Experimente gratuitamente por 15 dias</h2>
-        <p id="billing-gate-copy">Aproveite todas as funcionalidades do sistema gratuitamente durante 15 dias. Explore os recursos antes de decidir assinar.</p>
+        <h2 id="billing-gate-title">Experimente gratuitamente por 14 dias</h2>
+        <p id="billing-gate-copy">Teste o plano Individual mensal gratuitamente por 14 dias. Depois, escolha um plano para continuar.</p>
         <p id="billing-gate-status" class="billing-gate-status" aria-live="polite" hidden></p>
         <p id="billing-gate-checkout-notice" class="billing-gate-status" aria-live="polite" hidden>Checkout indisponível porque o ambiente Asaas não corresponde a este deployment. Use Sandbox em Preview e credenciais de produção somente em Production. O teste grátis continua funcionando.</p>
-        <label class="billing-trial-choice" for="billing-trial-plan"><span>Plano que será liberado no teste</span><select id="billing-trial-plan"></select></label>
+        <label class="billing-trial-choice" for="billing-trial-plan"><span>Plano liberado no teste</span><select id="billing-trial-plan"></select></label>
         <button id="billing-start-trial-button" class="primary-button billing-start-trial" type="button">Começar teste grátis</button>
         <p id="billing-trial-note" class="billing-trial-note">O teste começa quando você clicar. Não há cobrança durante o teste; ao final, escolha um plano e conclua o checkout para continuar.</p>
         <div id="billing-gate-plans" class="billing-plan-options billing-gate-plans"></div>
@@ -495,6 +495,6 @@
       </div>
     </div>
     <script src="./api/config?v=20261122-metriflux-plan-pricing"></script>
-    <script type="module" src="./app.js?v=20261213-qa-v1"></script>
+    <script type="module" src="./app.js?v=20261217-r3"></script>
   </body>
 </html>

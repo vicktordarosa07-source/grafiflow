@@ -39,8 +39,8 @@ function renderBillingPlans() {
       ? `<strong>${billingMoney(plan.promo)}/mês por 3 meses</strong>`
       : `<strong>${billingMoney(plan.annual)}/ano</strong>`;
     const terms = plan.cycle === 'monthly'
-      ? `15 dias grátis. Após o teste, assine por ${billingMoney(plan.promo)}/mês nos três primeiros pagamentos e ${billingMoney(plan.standard)}/mês a partir do quarto.`
-      : `15 dias grátis. Após o teste, assine por ${billingMoney(plan.annual)} para 12 meses, em pagamento à vista.`;
+      ? `${plan.code === 'individual_monthly_v2' ? '14 dias grátis para novos usuários. ' : ''}Assine por ${billingMoney(plan.promo)}/mês nos três primeiros pagamentos e ${billingMoney(plan.standard)}/mês a partir do quarto.`
+      : `Assine por ${billingMoney(plan.annual)} para 12 meses, em pagamento à vista.`;
     const actionLabel = plan.cycle === 'monthly' ? 'Assinar mensal' : 'Assinar anual';
     return `<article class="billing-plan-card"><span class="section-kicker">${plan.group}</span><h4>${plan.label}</h4>${price}<p>${plan.seats}. ${terms}</p><button class="${plan.cycle === 'annual' ? 'primary-button' : 'secondary-button'}" type="button" data-billing-plan="${plan.code}">${actionLabel}</button></article>`;
   }).join('');
@@ -50,7 +50,7 @@ function renderBillingPlans() {
   }
   const trialSelect = document.getElementById('billing-trial-plan');
   if (trialSelect) {
-    trialSelect.innerHTML = BILLING_PLANS.map((plan) => `<option value="${plan.code}">${plan.label} — ${plan.seats}</option>`).join('');
+    trialSelect.innerHTML = '<option value="individual_monthly_v2">Individual mensal — 14 dias</option>';
   }
 }
 const MAX_ROLL_LENGTH_MM = 50000;
@@ -1000,7 +1000,7 @@ function applyBillingEntitlement(entitlement, periods = billingHistory, { persis
   if (gateCheckoutNotice) gateCheckoutNotice.hidden = isBillingCheckoutEnabled();
   if (title) {
     const titles = {
-      trial_not_started: 'Experimente gratuitamente por 15 dias',
+      trial_not_started: 'Experimente gratuitamente por 14 dias',
       trial_expired: 'Seu teste gratuito terminou',
       subscription_expired: 'Sua assinatura foi suspensa',
       payment_pending: 'Aguardando confirmação do pagamento',
@@ -1010,8 +1010,8 @@ function applyBillingEntitlement(entitlement, periods = billingHistory, { persis
   }
   if (copy) {
     const descriptions = {
-      trial_not_started: 'Aproveite todas as funcionalidades do sistema gratuitamente durante 15 dias. Explore os recursos antes de decidir assinar.',
-      trial_expired: 'Seu período gratuito de 15 dias chegou ao fim. Escolha um plano para continuar utilizando o sistema.',
+      trial_not_started: 'Teste o plano Individual mensal gratuitamente por 14 dias. Depois, escolha um plano para continuar.',
+      trial_expired: 'Seu período gratuito chegou ao fim. Escolha um plano para continuar utilizando o sistema.',
       subscription_expired: 'O período de carência de 10 dias terminou. Regularize sua assinatura para continuar utilizando o sistema.',
       payment_pending: 'O Asaas ainda não confirmou o pagamento. O acesso será liberado assim que a confirmação chegar.',
       offline_unknown: 'Conecte-se à internet para validar sua assinatura. Seus dados locais continuam preservados neste dispositivo.',
@@ -1114,7 +1114,7 @@ function renderWorkspaceBilling(subscription = null, periods = billingHistory) {
     legacy_access: subscription?.permanent_free
       ? 'Esta conta tem acesso gratuito permanente ao Metriflux; não é necessário contratar um plano.'
       : 'Este espaço já existia antes da ativação da cobrança e mantém seu acesso e seus dados preservados.',
-    trial_not_started: 'Seu teste começa quando você escolher “Inicie seu teste grátis de 15 dias”. A contratação de um plano também está disponível.',
+    trial_not_started: 'Seu teste Individual de 14 dias começa quando você o ativa. A contratação de um plano também está disponível.',
     trial_active: `Teste gratuito ativo até ${formatBillingDate(subscription?.trial_ends_at, true)}. O teste não gera cobrança; depois, escolha um plano e conclua o checkout para continuar.`,
     trial_expired: 'O teste gratuito terminou. Para continuar usando o Metriflux, escolha um dos planos abaixo.',
     subscription_active: subscription?.pending_plan_type
@@ -1225,8 +1225,7 @@ async function loadWorkspaceBilling() {
 async function startGrafiflowTrial() {
   const button = document.getElementById('billing-start-trial-button');
   if (!button || !isBillingEnabled() || button.disabled) return;
-  const planCode = String(document.getElementById('billing-trial-plan')?.value || 'individual_monthly_v2');
-  if (!BILLING_PLANS.some((plan) => plan.code === planCode)) return;
+  const planCode = 'individual_monthly_v2';
   button.disabled = true;
   button.textContent = 'Ativando teste…';
   try {
@@ -1253,7 +1252,7 @@ async function startGrafiflowTrial() {
 async function startAsaasCheckout(planCode = 'individual_monthly_v2', sourceButton = null) {
   if (!isBillingEnabled()) return;
   if (billingEntitlement?.state === 'trial_active') {
-    const message = 'Seu teste grátis ainda está ativo. O checkout ficará disponível quando os 15 dias terminarem.';
+    const message = 'Seu teste grátis ainda está ativo. O checkout ficará disponível quando o período terminar.';
     setBillingFeedback(message, true);
     const gateStatus = document.getElementById('billing-gate-status');
     if (gateStatus) { gateStatus.hidden = false; gateStatus.textContent = message; }

@@ -1,4 +1,4 @@
-export const TRIAL_DAYS = 15;
+export const TRIAL_DAYS = 14;
 export const GRACE_DAYS = 10;
 export const MONTHLY_PROMO_CYCLES = 3;
 
@@ -10,25 +10,25 @@ export const BILLING_PLAN_CATALOG = Object.freeze([
   }),
   Object.freeze({
     code: 'team_4_monthly_v2', label: 'Equipe até 4', family: 'team', productTier: 'team',
-    billingCycle: 'monthly', seatLimit: 4, trialDays: TRIAL_DAYS,
+    billingCycle: 'monthly', seatLimit: 4, trialDays: 0,
     promoCycles: MONTHLY_PROMO_CYCLES, promoPriceCents: 10000, standardPriceCents: 13000,
   }),
   Object.freeze({
     code: 'team_unlimited_monthly', label: 'Equipe ilimitada (5+)', family: 'team', productTier: 'team',
-    billingCycle: 'monthly', seatLimit: null, trialDays: TRIAL_DAYS,
+    billingCycle: 'monthly', seatLimit: null, trialDays: 0,
     promoCycles: MONTHLY_PROMO_CYCLES, promoPriceCents: 15000, standardPriceCents: 20000,
   }),
   Object.freeze({
     code: 'individual_annual', label: 'Individual anual', family: 'individual', productTier: 'solo',
-    billingCycle: 'annual', seatLimit: 1, trialDays: TRIAL_DAYS, annualPriceCents: 50000,
+    billingCycle: 'annual', seatLimit: 1, trialDays: 0, annualPriceCents: 50000,
   }),
   Object.freeze({
     code: 'team_4_annual', label: 'Equipe até 4 anual', family: 'team', productTier: 'team',
-    billingCycle: 'annual', seatLimit: 4, trialDays: TRIAL_DAYS, annualPriceCents: 100000,
+    billingCycle: 'annual', seatLimit: 4, trialDays: 0, annualPriceCents: 100000,
   }),
   Object.freeze({
     code: 'team_unlimited_annual', label: 'Equipe ilimitada (5+) anual', family: 'team', productTier: 'team',
-    billingCycle: 'annual', seatLimit: null, trialDays: TRIAL_DAYS, annualPriceCents: 200000,
+    billingCycle: 'annual', seatLimit: null, trialDays: 0, annualPriceCents: 200000,
   }),
 ]);
 
