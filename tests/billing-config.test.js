@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { billingConfig } from '../server/asaas-billing.js';
+import { assertSameOrigin, billingConfig } from '../server/asaas-billing.js';
 import { asaasCheckoutAvailable, publicGrafiflowConfig, publicGrafiflowConfigScript } from '../server/public-config.js';
 
 const keys = [
@@ -55,6 +55,18 @@ test('billing endpoints accept valid sandbox configuration', () => {
     assert.equal(config.environment, 'sandbox');
     assert.equal(config.supabaseUrl, validValues.GRAFIFLOW_SUPABASE_URL);
     assert.equal(config.asaasApiUrl, 'https://api-sandbox.asaas.com/v3');
+  });
+});
+
+test('production checkout accepts both exact Metriflux hostnames and rejects unrelated origins', () => {
+  withBillingEnvironment({ ...validValues, GRAFIFLOW_APP_URL: 'https://www.metriflux.com.br' }, () => {
+    const config = billingConfig();
+    assertSameOrigin(new Request('https://www.metriflux.com.br/api/asaas/checkout', { headers: { Origin: 'https://www.metriflux.com.br' } }), config);
+    assertSameOrigin(new Request('https://metriflux.com.br/api/asaas/checkout', { headers: { Origin: 'https://metriflux.com.br' } }), config);
+    assert.throws(
+      () => assertSameOrigin(new Request('https://metriflux.com.br/api/asaas/checkout', { headers: { Origin: 'https://metriflux.evil.example' } }), config),
+      (error) => error.status === 403,
+    );
   });
 });
 

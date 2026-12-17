@@ -68,6 +68,9 @@ test('webhook disables only a MetriFlow-registered payment link before reconcili
   await withWebhookEnvironment(async (url, options = {}) => {
     const call = { url: String(url), options, body: options.body ? JSON.parse(options.body) : undefined };
     calls.push(call);
+    if (call.url.endsWith('/v3/payments/pay_link_1')) {
+      return new Response(JSON.stringify({ id: 'pay_link_1', status: 'PENDING', paymentLink: 'plink_grafiflow_1', subscription: 'sub_link_1' }), { status: 200 });
+    }
     if (call.url.includes('/rest/v1/asaas_billing_checkouts?')) {
       return new Response(JSON.stringify([{ provider_checkout_id: 'plink_grafiflow_1' }]), { status: 200 });
     }
@@ -86,11 +89,50 @@ test('webhook disables only a MetriFlow-registered payment link before reconcili
     }));
     assert.equal(response.status, 200);
   });
-  assert.equal(calls.length, 3);
-  assert.match(calls[0].url, /provider_checkout_id=eq\.plink_grafiflow_1/);
-  assert.equal(calls[1].options.method, 'PUT');
-  assert.deepEqual(calls[1].body, { active: false });
-  assert.match(calls[2].url, /rpc\/process_grafiflow_billing_event$/);
+  assert.equal(calls.length, 4);
+  assert.match(calls[0].url, /\/v3\/payments\/pay_link_1$/);
+  assert.match(calls[1].url, /provider_checkout_id=eq\.plink_grafiflow_1/);
+  assert.equal(calls[2].options.method, 'PUT');
+  assert.deepEqual(calls[2].body, { active: false });
+  assert.match(calls[3].url, /rpc\/process_grafiflow_billing_event$/);
+});
+
+test('webhook uses the current Asaas payment instead of a tampered payment value', async () => {
+  const calls = [];
+  await withWebhookEnvironment(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith('/v3/payments/pay_123')) {
+      return new Response(JSON.stringify({ id: 'pay_123', status: 'CONFIRMED', value: 50, externalReference: 'real-reference' }), { status: 200 });
+    }
+    if (String(url).endsWith('/rpc/process_grafiflow_billing_event')) {
+      assert.equal(JSON.parse(options.body).p_payload.payment.value, 50);
+      assert.equal(JSON.parse(options.body).p_payload.payment.externalReference, 'real-reference');
+      return new Response(JSON.stringify({ duplicate: false }), { status: 200 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }, async () => {
+    const response = await webhookPost(webhookRequest(envValues.ASAAS_WEBHOOK_AUTH_TOKEN, {
+      id: 'evt-tampered', event: 'PAYMENT_CONFIRMED',
+      payment: { id: 'pay_123', status: 'CONFIRMED', value: 0.01, externalReference: 'wrong-reference' },
+    }));
+    assert.equal(response.status, 200);
+  });
+  assert.equal(calls.length, 2);
+});
+
+test('webhook ignores a stale payment event when Asaas reports a different status', async () => {
+  let callCount = 0;
+  await withWebhookEnvironment(async () => {
+    callCount += 1;
+    return new Response(JSON.stringify({ id: 'pay_123', status: 'REFUNDED', value: 50 }), { status: 200 });
+  }, async () => {
+    const response = await webhookPost(webhookRequest(envValues.ASAAS_WEBHOOK_AUTH_TOKEN, {
+      id: 'evt-stale', event: 'PAYMENT_CONFIRMED', payment: { id: 'pay_123', status: 'CONFIRMED', value: 50 },
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).stale, true);
+  });
+  assert.equal(callCount, 1);
 });
 
 test('webhook failure logs omit response bodies and personal or secret values', async () => {

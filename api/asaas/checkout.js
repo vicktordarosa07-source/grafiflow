@@ -78,7 +78,7 @@ export async function POST(request) {
       return jsonResponse({ paymentUrl: upcoming.url, paymentId: upcoming.payment.id, dueDate: upcoming.payment.dueDate, amount: upcoming.payment.value, advance: true });
     }
     if (claimed?.action === 'legacy_access') throw new HttpError(409, 'Este espaço já possui acesso garantido e não precisa contratar um plano.');
-    if (claimed?.action === 'trial_active') throw new HttpError(409, 'O teste grátis ainda está ativo. O checkout ficará disponível quando os 15 dias terminarem.');
+    if (claimed?.action === 'trial_active') throw new HttpError(409, 'O teste grátis ainda está ativo. O checkout ficará disponível quando o período terminar.');
     if (claimed?.action === 'annual_period_already_paid_or_pending') throw new HttpError(409, 'A próxima anuidade já está paga ou existe uma renovação em processamento. Consulte Minha Assinatura.');
     if (claimed?.action === 'plan_already_scheduled') throw new HttpError(409, 'A mudança para o plano mensal já está programada para o fim do período anual.');
     if (claimed?.action === 'plan_change_pending') throw new HttpError(409, 'Já existe uma mudança de plano programada. Aguarde a conclusão antes de solicitar outra.');

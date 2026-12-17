@@ -73,6 +73,11 @@ export function billingConfig() {
       })
       .filter(Boolean),
   ]);
+  const appHostname = new URL(appUrl).hostname.toLowerCase();
+  if (appHostname === 'metriflux.com.br' || appHostname === 'www.metriflux.com.br') {
+    allowedOrigins.add('https://metriflux.com.br');
+    allowedOrigins.add('https://www.metriflux.com.br');
+  }
 
   return {
     supabaseUrl,
