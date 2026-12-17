@@ -15,6 +15,27 @@ function validWebhookToken(request, expected) {
   return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
 }
 
+const PAYMENT_EVENT_STATUSES = Object.freeze({
+  PAYMENT_CONFIRMED: new Set(['CONFIRMED', 'RECEIVED']),
+  PAYMENT_RECEIVED: new Set(['RECEIVED']),
+  PAYMENT_OVERDUE: new Set(['OVERDUE']),
+  PAYMENT_REFUNDED: new Set(['REFUNDED']),
+  PAYMENT_PARTIALLY_REFUNDED: new Set(['PARTIALLY_REFUNDED', 'REFUNDED']),
+  PAYMENT_CHARGEBACK_REQUESTED: new Set(['CHARGEBACK_REQUESTED']),
+  PAYMENT_CHARGEBACK_DISPUTE: new Set(['CHARGEBACK_DISPUTE']),
+});
+
+async function reconcilePaymentEvent(payload, config) {
+  if (!String(payload.event || '').startsWith('PAYMENT_')) return payload;
+  const paymentId = String(payload.payment?.id || '');
+  if (!/^pay_[a-z0-9_-]{1,100}$/i.test(paymentId)) return null;
+  const payment = await callAsaas(`/payments/${encodeURIComponent(paymentId)}`, { config });
+  if (payment?.id !== paymentId) throw new Error('A cobrança consultada não corresponde ao evento.');
+  const expectedStatuses = PAYMENT_EVENT_STATUSES[payload.event];
+  if (expectedStatuses && !expectedStatuses.has(payment.status)) return null;
+  return { ...payload, payment };
+}
+
 async function disableRegisteredPaymentLink(payload, config) {
   const paymentLinkId = String(
     payload?.payment?.paymentLink || payload?.subscription?.paymentLink || payload?.paymentLink || '',
@@ -54,6 +75,9 @@ export async function POST(request) {
     let payload;
     try { payload = JSON.parse(raw); } catch { return jsonResponse({ error: 'JSON inválido.' }, 400); }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return jsonResponse({ error: 'Evento inválido.' }, 400);
+
+    payload = await reconcilePaymentEvent(payload, config);
+    if (!payload) return jsonResponse({ received: true, stale: true }, 200);
 
     // Only disable Payment Links already registered by Metriflux. This prevents the same
     // recurring link from creating multiple subscriptions while leaving unrelated links alone.
