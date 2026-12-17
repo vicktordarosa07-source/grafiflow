@@ -11,7 +11,7 @@
 
 ## Verificação
 
-`npm run build` passou nesta revisão. `npm test` passou com **89/89** testes, incluindo teste de origem oficial com bloqueio de domínio externo, regras de trial de 15 dias e reconciliação do webhook. `git diff --check` passou. A CI remota será verificada antes da mesclagem. A verificação visual anterior da página pública em 390, 768 e 1440 px não encontrou overflow horizontal; fontes locais carregaram nas seis combinações.
+`npm run build` passou. `npm test`: **89/89** passaram. `git diff --check` passou. A CI do GitHub (`Metriflux CI`, run 62) passou antes da mesclagem. Depois do deploy, `https://metriflux.com.br/` redirecionou para `https://www.metriflux.com.br/` com HTTP 200; `/planos` e `/app.html` também retornaram HTTP 200. Conferi no HTML servido o título, preços e texto de 15 dias; service worker v81; CSS, JS, fonte Manrope, favicon e logo otimizada retornaram HTTP 200. A verificação visual anterior da página pública em 390, 768 e 1440 px não encontrou overflow horizontal; fontes locais carregaram nas seis combinações.
 
 ## Itens ainda necessários antes de declarar o lançamento completo
 
